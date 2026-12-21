@@ -134,6 +134,7 @@ ul,ol{margin:0;padding:0;list-style:none}
 .btn.danger:hover{background:var(--red-soft);border-color:var(--red)}
 .btn.sm{min-height:38px;padding:7px 12px;font-size:.88rem;border-radius:9px}
 .btn.block{width:100%}
+a.btn{text-decoration:none}
 .btn.on-board{background:rgba(234,240,255,.1);border-color:var(--board-line);color:var(--on-board);min-height:38px;padding:7px 12px;font-size:.85rem}
 .btn.on-board:hover{background:rgba(234,240,255,.2);border-color:transparent}
 

@@ -94,7 +94,8 @@ const K = {
   local: 'sb.local',
   me: r => 'sb.me.' + (r || 'local'),
   teach: r => 'sb.teach.' + r,
-  cache: r => 'sb.cache.' + r
+  cache: r => 'sb.cache.' + r,
+  token: 'sb.ghtoken'
 };
 const safeGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const safeSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
@@ -136,15 +137,55 @@ const A = {
 };
 
 /* ---------- cloud ---------- */
-async function apiGet(code) {
-  const res = await fetch(CLOUD.base + '/' + CLOUD.prefix + encodeURIComponent(code) + '?_=' + Date.now(), { cache: 'no-store' });
+// ช่องทางเก็บข้อมูล: textdb.online (ชั่วคราว) หรือ GitHub Gist (ถาวร มีประวัติทุกเวอร์ชัน)
+function parseRoom(room) {
+  const m = /^gh-(.+)-([0-9a-f]{16,40})$/.exec(String(room || ''));
+  if (m) return { kind: 'gist', owner: m[1], id: m[2] };
+  return { kind: 'textdb', code: room };
+}
+const gistToken = () => safeGet(K.token) || '';
+
+async function apiGet(room) {
+  const r = parseRoom(room);
+  if (r.kind === 'gist') {
+    const res = await fetch('https://gist.githubusercontent.com/' + r.owner + '/' + r.id + '/raw/state.json?_=' + Date.now(), { cache: 'no-store' });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const txt = (await res.text()).trim();
+    if (!txt) return null;
+    return JSON.parse(txt);
+  }
+  const res = await fetch(CLOUD.base + '/' + CLOUD.prefix + encodeURIComponent(r.code) + '?_=' + Date.now(), { cache: 'no-store' });
   if (!res.ok) throw new Error('HTTP ' + res.status);
   const txt = (await res.text()).trim();
   if (!txt) return null;
   return JSON.parse(txt);
 }
+async function ghApi(path, token, method, body) {
+  const res = await fetch('https://api.github.com' + path, {
+    method: method || 'GET',
+    headers: {
+      Authorization: 'Bearer ' + token,
+      Accept: 'application/vnd.github+json',
+      'Content-Type': 'application/json'
+    },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => '');
+    throw new Error('GitHub ' + res.status + ' ' + t.slice(0, 140));
+  }
+  return res.json();
+}
 async function apiPut(code, data) {
-  const body = 'key=' + encodeURIComponent(CLOUD.prefix + code) + '&value=' + encodeURIComponent(JSON.stringify(data));
+  const r = parseRoom(code);
+  if (r.kind === 'gist') {
+    const token = gistToken();
+    if (!token) throw new Error('no token');
+    await ghApi('/gists/' + r.id, token, 'PATCH', { files: { 'state.json': { content: JSON.stringify(data) } } });
+    return;
+  }
+  const body = 'key=' + encodeURIComponent(CLOUD.prefix + r.code) + '&value=' + encodeURIComponent(JSON.stringify(data));
   const res = await fetch(CLOUD.base + '/update', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -171,6 +212,15 @@ async function apiCreateRoom() {
   }
   throw new Error('room code not available');
 }
+async function createGistRoom(token, state) {
+  const me = await ghApi('/user', token);
+  const g = await ghApi('/gists', token, 'POST', {
+    description: 'สนามคะแนน — ข้อมูลห้องเรียน' + (state.conf && state.conf.className ? ' ' + state.conf.className : ''),
+    public: false,
+    files: { 'state.json': { content: JSON.stringify(state) } }
+  });
+  return { room: 'gh-' + me.login + '-' + g.id, owner: me.login, id: g.id, html_url: g.html_url };
+}
 
 function cacheLocal() {
   if (!A.state) return;
@@ -192,7 +242,7 @@ function schedulePush() {
   A.dirty = true;
   setSync('saving');
   clearTimeout(pushTimer);
-  pushTimer = setTimeout(pushNow, 300);
+  pushTimer = setTimeout(pushNow, A.room && parseRoom(A.room).kind === 'gist' ? 900 : 300);
 }
 async function pushNow() {
   if (!A.room || !A.state || A.saving) return;
@@ -1018,6 +1068,70 @@ function targetPicker(id) {
   );
 }
 
+
+function tokenForm(existing) {
+  const tokIn = h('input', { type: 'password', id: 'ghToken', placeholder: 'ghp_… หรือ github_pat_…', autocomplete: 'off', 'aria-label': 'GitHub token' });
+  return h('form', {
+    class: 'stack', onsubmit: async ev => {
+      ev.preventDefault();
+      const token = tokIn.value.trim();
+      if (!/^(ghp_|github_pat_|gho_|ghu_|ghs_)/.test(token)) { toast('token ดูไม่เหมือน GitHub token'); tokIn.focus(); return; }
+      if (existing) { safeSet(K.token, token); toast('บันทึก token เครื่องนี้แล้ว'); render(); return; }
+      const btn = ev.target.querySelector('button[type=submit]');
+      btn.disabled = true; btn.textContent = 'กำลังเชื่อมต่อ…';
+      try {
+        const res = await createGistRoom(token, A.state);
+        safeSet(K.token, token);
+        safeSet(K.teach(res.room), '1');
+        safeSet(K.room, res.room);
+        A.room = res.room;
+        A.dirty = false;
+        A.lastPull = Date.now();
+        A.me = null;
+        history.replaceState({}, '', location.pathname + '?room=' + encodeURIComponent(res.room));
+        cacheLocal();
+        setSync('ok');
+        toast('ย้ายข้อมูลไปเก็บบน GitHub ถาวรแล้ว');
+        render();
+      } catch (e) {
+        btn.disabled = false; btn.textContent = 'เชื่อมต่อและย้ายข้อมูลไป GitHub';
+        toast('เชื่อมต่อไม่สำเร็จ ตรวจ token แล้วลองอีกครั้ง');
+        console.warn(e);
+      }
+    }
+  },
+    h('label', { class: 'field' }, h('span', {}, 'GitHub token (สิทธิ์ gist)'), tokIn),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn primary sm', type: 'submit' }, 'เชื่อมต่อและย้ายข้อมูลไป GitHub'),
+      h('a', { class: 'btn sm', href: 'https://github.com/settings/tokens/new?scopes=gist&description=scoreboard', target: '_blank', rel: 'noopener' }, 'สร้าง token')
+    ),
+    h('p', { class: 'hint' }, 'token เก็บไว้ในเบราว์เซอร์เครื่องครูเท่านั้น ไม่ถูกส่งไปที่อื่น และลิงก์ห้องจะเปลี่ยนเป็นแบบใหม่ (แชร์ลิงก์ใหม่ให้นักเรียน)')
+  );
+}
+
+function storageCard() {
+  const r = parseRoom(A.room);
+  if (r.kind === 'gist') {
+    const ok = !!gistToken();
+    return h('section', { class: 'card stack' },
+      h('h2', {}, 'เก็บข้อมูลถาวรบน GitHub'),
+      h('p', { class: 'hint' }, 'ห้องนี้เก็บข้อมูลและประวัติทุกเวอร์ชันไว้ใน Gist ของครู ไม่หมดอายุ และย้อนกู้คืนได้ทุกครั้งที่บันทึก'),
+      h('div', { class: 'row' },
+        h('a', { class: 'btn sm', href: 'https://gist.github.com/' + r.owner + '/' + r.id, target: '_blank', rel: 'noopener' }, 'เปิดดูไฟล์บน Gist'),
+        h('button', { class: 'btn sm', type: 'button', onclick: async () => { await copyText(fullLink()); toast('คัดลอกลิงก์แล้ว'); } }, icon('copy'), 'คัดลอกลิงก์ห้อง')
+      ),
+      ok ? h('p', { class: 'hint' }, 'เครื่องนี้บันทึกข้อมูลได้ (มี token อยู่แล้ว)')
+        : h('div', { class: 'banner warn' }, 'เครื่องนี้ยังไม่มี token จึงบันทึกขึ้น GitHub ไม่ได้ — วาง token ด้านล่างเพื่อแก้ไขต่อ'),
+      ok ? null : tokenForm(true)
+    );
+  }
+  return h('section', { class: 'card stack' },
+    h('h2', {}, 'เก็บข้อมูลถาวรบน GitHub'),
+    h('p', { class: 'hint' }, 'ตอนนี้ข้อมูลห้องอยู่บนเซิร์ฟเวอร์ฟรีชั่วคราว (textdb.online) อาจถูกลบได้ เชื่อม GitHub ครั้งเดียวเพื่อเก็บถาวร — ข้อมูลจะย้ายไปอยู่ในบัญชี GitHub ของครู พร้อมประวัติย้อนหลังทุกเวอร์ชัน'),
+    tokenForm(false)
+  );
+}
+
 function roomView() {
   if (!A.role) return gateView();
   if (!A.room) {
@@ -1092,6 +1206,7 @@ function roomView() {
   return h('div', { class: 'stack' },
     linkCard,
     classCard,
+    storageCard(),
     pinsCard,
     backupCard,
     h('div', { class: 'row' },
