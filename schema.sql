@@ -87,6 +87,17 @@ on conflict (key) do nothing;
 alter table public.players add column if not exists hw_fails int not null default 0;
 alter table public.players add column if not exists hw_fail_day date;
 
+-- ===== เลเวล 1–99: XP นับเฉพาะคะแนนที่ได้จากครู/เช็กชื่อ/รหัสการบ้าน (ไม่นับของที่ขโมยหรือได้จากเพื่อน และไม่ลดเมื่อซื้อของ) =====
+alter table public.players add column if not exists xp int not null default 0 check (xp >= 0);
+insert into public.settings(key, value) values ('level99_xp', '1500') on conflict (key) do nothing;
+-- ครั้งเดียว: ให้ผู้เล่นที่มีอยู่แล้วเริ่มต้น XP เท่ากับคะแนนปัจจุบัน (ไม่แจกรางวัลย้อนหลัง)
+do $$ begin
+  if not exists (select 1 from public.settings where key = 'xp_backfilled') then
+    update public.players set xp = points where not is_teacher;
+    insert into public.settings(key, value) values ('xp_backfilled', '1');
+  end if;
+end $$;
+
 create table if not exists public.homework_codes (
   id bigint generated always as identity primary key,
   code text not null unique,                       -- เก็บเป็นตัวพิมพ์ใหญ่
@@ -313,9 +324,53 @@ begin
   return l;
 end $$;
 
+-- XP ที่ต้องมีเพื่อถึงเลเวล lv เมื่อกำหนดให้ XP รวมของเลเวล 99 = m (เลเวล 1 = 0)
+create or replace function public._lvx(lv int, m int) returns int
+language sql immutable set search_path = public, pg_temp as $$
+  select case when lv <= 1 then 0
+    else round((greatest(200, m) - 98) * power((least(lv, 99) - 1)::float8 / 98.0, 1.6))::int + (least(lv, 99) - 1) end;
+$$;
+
+create or replace function public._pace() returns int
+language sql stable set search_path = public, pg_temp as $$
+  select coalesce((select nullif(value, '')::int from public.settings where key = 'level99_xp'), 1500);
+$$;
+
+create or replace function public._level_xp(lv int) returns int
+language sql stable set search_path = public, pg_temp as $$ select public._lvx(lv, public._pace()); $$;
+
+create or replace function public._level_of(x int) returns int
+language plpgsql stable set search_path = public, pg_temp as $$
+declare m int := public._pace(); lo int := 1; hi int := 99; mid int;
+begin
+  x := greatest(0, coalesce(x, 0));
+  while lo < hi loop
+    mid := (lo + hi + 1) / 2;
+    if x >= public._lvx(mid, m) then lo := mid; else hi := mid - 1; end if;
+  end loop;
+  return lo;
+end $$;
+
+-- เพิ่ม XP และแจกรางวัลเลเวล: ทุก 5 เลเวลได้กล่อง 1 ใบ, ทุก 10 เลเวลได้โล่ 1 อัน, ถึงเลเวล 99 ได้กล่องเพิ่ม 3 ใบ
+create or replace function public._gain_xp(pid uuid, amt int) returns text
+language plpgsql set search_path = public, pg_temp as $$
+declare ox int; nx int; ol int; nl int; nb int; ns int; extra text := '';
+begin
+  if amt is null or amt <= 0 then return ''; end if;
+  select xp into ox from public.players where id = pid;
+  nx := ox + amt; ol := public._level_of(ox); nl := public._level_of(nx);
+  nb := nl / 5 - ol / 5 + case when ol < 99 and nl >= 99 then 3 else 0 end;
+  ns := nl / 10 - ol / 10;
+  update public.players set xp = nx, boxes = boxes + nb, shield = shield + ns where id = pid;
+  if nl = ol then return ''; end if;
+  if nb > 0 then extra := extra || ' กล่อง +' || nb; end if;
+  if ns > 0 then extra := extra || ' โล่ +' || ns; end if;
+  return ' 🎉 เลื่อนเป็นเลเวล ' || nl || case when extra <> '' then ' (รางวัล:' || extra || ')' else '' end;
+end $$;
+
 create or replace function public._award(pid uuid, pts int, label text) returns text
 language plpgsql set search_path = public, pg_temp as $$
-declare p public.players; blocked boolean;
+declare p public.players; blocked boolean; lvl text;
 begin
   select * into p from public.players where id = pid and not is_teacher;
   if not found then raise exception 'ไม่พบนักเรียน'; end if;
@@ -324,8 +379,9 @@ begin
          boxes = boxes + case when blocked then 0 else 1 end,
          prank = case when blocked then prank - 1 else prank end
    where id = pid;
+  lvl := public._gain_xp(pid, pts);
   return p.name || ' ได้ +' || pts || ' คะแนน (' || label || ')'
-    || case when blocked then ' แต่โดนแกล้ง จึงอดกล่องสุ่มครั้งนี้' else '' end;
+    || case when blocked then ' แต่โดนแกล้ง จึงอดกล่องสุ่มครั้งนี้' else '' end || lvl;
 end $$;
 
 -- ผลของสัตว์แต่ละตัว คืนข้อความสรุป
@@ -419,12 +475,15 @@ end $$;
 -- ---------- ฟังก์ชันที่เว็บเรียกได้ (นักเรียน) ----------
 create or replace function public.get_me() returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
-declare p public.players; today date := (now() at time zone 'Asia/Bangkok')::date;
+declare p public.players; today date := (now() at time zone 'Asia/Bangkok')::date; lv int;
 begin
   if auth.uid() is null then raise exception 'กรุณาเข้าสู่ระบบ'; end if;
   select * into p from public.players where id = auth.uid();
   if not found then raise exception 'ไม่พบบัญชีผู้เล่น'; end if;
+  lv := public._level_of(p.xp);
   return jsonb_build_object(
+    'xp', p.xp, 'level', lv, 'xp_cur', public._level_xp(lv),
+    'xp_next', case when lv >= 99 then null else public._level_xp(lv + 1) end,
     'id', p.id, 'username', p.username, 'name', p.name, 'is_teacher', p.is_teacher,
     'points', p.points, 'boxes', p.boxes, 'shield', p.shield, 'prank', p.prank, 'mirror', p.mirror,
     'gifts', p.gifts, 'animal', p.animal, 'weapon', p.weapon,
@@ -441,14 +500,14 @@ begin
   if auth.uid() is null then raise exception 'กรุณาเข้าสู่ระบบ'; end if;
   return (
     with r as (
-      select id, name, points,
+      select id, name, points, public._level_of(xp) lv,
              rank() over (order by points desc) rk,
              row_number() over (order by points desc, name) rn
         from public.players where not is_teacher)
     select jsonb_build_object(
-      'top', coalesce((select jsonb_agg(jsonb_build_object('rank', rk, 'name', name, 'points', points, 'me', id = auth.uid()) order by rn)
+      'top', coalesce((select jsonb_agg(jsonb_build_object('rank', rk, 'name', name, 'points', points, 'level', lv, 'me', id = auth.uid()) order by rn)
                          from r where rn <= 10), '[]'::jsonb),
-      'me', (select jsonb_build_object('rank', rk, 'name', name, 'points', points) from r where id = auth.uid()),
+      'me', (select jsonb_build_object('rank', rk, 'name', name, 'points', points, 'level', lv) from r where id = auth.uid()),
       'total', (select count(*) from r)));
 end $$;
 
@@ -646,7 +705,7 @@ begin
   return coalesce((select jsonb_agg(jsonb_build_object(
       'id', id, 'username', username, 'name', name, 'points', points, 'boxes', boxes, 'shield', shield,
       'prank', prank, 'mirror', mirror, 'gifts', gifts, 'animal', animal, 'weapon', weapon,
-      'last_checkin', last_checkin) order by name)
+      'last_checkin', last_checkin, 'xp', xp, 'level', public._level_of(xp)) order by name)
     from public.players where not is_teacher), '[]'::jsonb);
 end $$;
 
@@ -695,7 +754,8 @@ begin
   perform public._require_teacher();
   return jsonb_build_object(
     'join_code', (select value from public.settings where key = 'join_code'),
-    'checkin_code', (select value from public.settings where key = 'checkin_code'));
+    'checkin_code', (select value from public.settings where key = 'checkin_code'),
+    'level99_xp', public._pace());
 end $$;
 
 -- ส่ง null = ไม่เปลี่ยน, checkin_code ว่าง = ปิดเช็กชื่อ
@@ -713,6 +773,16 @@ begin
     end if;
     update public.settings set value = trim(checkin_code) where key = 'checkin_code';
   end if;
+  return public.teacher_get_settings();
+end $$;
+
+-- ตั้ง XP รวมที่ต้องใช้ถึงเลเวล 99 (ยิ่งมากยิ่งอัปช้า) เลเวลของทุกคนคำนวณใหม่ทันที ไม่แจกรางวัลย้อนหลัง
+create or replace function public.teacher_set_pace(total_xp int) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  perform public._require_teacher();
+  if total_xp is null or total_xp < 200 or total_xp > 20000 then raise exception 'XP เลเวล 99 ต้องอยู่ระหว่าง 200 ถึง 20000'; end if;
+  update public.settings set value = total_xp::text where key = 'level99_xp';
   return public.teacher_get_settings();
 end $$;
 
@@ -833,7 +903,8 @@ grant execute on function
   public.teacher_roster(), public.teacher_award(uuid, text), public.teacher_adjust(uuid, int),
   public.teacher_delete(uuid), public.teacher_get_settings(), public.teacher_set_codes(text, text),
   public.redeem_homework(text), public.teacher_hw_list(), public.teacher_hw_create(text, int, text),
-  public.teacher_hw_set_active(bigint, boolean), public.teacher_hw_delete(bigint), public.teacher_hw_detail(bigint)
+  public.teacher_hw_set_active(bigint, boolean), public.teacher_hw_delete(bigint), public.teacher_hw_detail(bigint),
+  public.teacher_set_pace(int)
   to authenticated;
 
 -- ---------- ขั้นตอนหลังรัน ----------

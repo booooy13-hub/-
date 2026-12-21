@@ -83,6 +83,21 @@
     try { await refresh(); render(); toast('อัปเดตแล้ว'); } catch (e) { toast(errText(e)); }
   }
 
+  /* ---------- เลเวลและสัญลักษณ์ ---------- */
+  const TIERS = [
+    { from: 1, emoji: '🌱', name: 'หน่ออ่อน' }, { from: 10, emoji: '🐾', name: 'นักสะสม' },
+    { from: 20, emoji: '🥉', name: 'ทองแดง' }, { from: 30, emoji: '🥈', name: 'เงิน' },
+    { from: 40, emoji: '🥇', name: 'ทอง' }, { from: 50, emoji: '💎', name: 'เพชร' },
+    { from: 60, emoji: '🔮', name: 'จอมเวท' }, { from: 70, emoji: '⚡', name: 'จอมพลัง' },
+    { from: 80, emoji: '🔥', name: 'จอมเพลิง' }, { from: 90, emoji: '👑', name: 'ราชา' },
+    { from: 99, emoji: '🌟', name: 'สูงสุด' }];
+  const tierOf = lv => { let t = 0; TIERS.forEach((x, i) => { if (lv >= x.from) t = i; }); return t; };
+  function lvBadge(lv, full, small) {
+    if (!Number.isInteger(lv)) return null;
+    const t = tierOf(lv), T = TIERS[t];
+    return h('span', { class: 'lv tier-' + (t + 1) + (small ? ' sm' : ''), title: 'ระดับ ' + T.name }, T.emoji + ' Lv ' + lv + (full ? ' · ' + T.name : ''));
+  }
+
   /* ---------- สมัคร / เข้าสู่ระบบ ---------- */
   const emailOf = u => String(u).trim().toLowerCase() + '@' + DOMAIN;
   const userOk = u => /^[a-z0-9_]{3,20}$/.test(String(u).trim().toLowerCase());
@@ -152,7 +167,7 @@
     const max = Math.max(1, ...lb.top.map(x => x.points));
     const row = x => h('li', { class: x.me ? 'me' : '' },
       h('span', { class: 'fill', style: 'width:' + Math.round(100 * x.points / max) + '%' }),
-      h('span', { class: 'rk' }, x.rank), h('span', { class: 'nm' }, x.name), h('span', { class: 'pt' }, x.points));
+      h('span', { class: 'rk' }, x.rank), h('span', { class: 'nm' }, x.name, ' ', lvBadge(x.level, false, true)), h('span', { class: 'pt' }, x.points));
     const rows = lb.top.map(row);
     if (lb.me && !lb.top.some(x => x.me)) {
       rows.push(h('li', { class: 'gap' }, '···'));
@@ -179,12 +194,24 @@
   }
 
   /* ---------- หน้านักเรียน ---------- */
+  function levelBlock(m) {
+    if (!Number.isInteger(m.level)) return null;
+    const max = m.xp_next == null, t = tierOf(m.level), nt = TIERS[t + 1];
+    const pct = max ? 100 : Math.max(0, Math.min(100, Math.round(100 * (m.xp - m.xp_cur) / Math.max(1, m.xp_next - m.xp_cur))));
+    return h('div', { class: 'lvbox' },
+      h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, lvBadge(m.level, true),
+        h('span', { class: 'who' }, max ? 'เลเวลสูงสุดแล้ว' : 'XP ' + m.xp + ' · อีก ' + (m.xp_next - m.xp) + ' ถึง Lv ' + (m.level + 1))),
+      max ? null : h('div', { class: 'xpbar', role: 'progressbar', 'aria-label': 'ความคืบหน้าไปเลเวลถัดไป', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) }, h('i', { style: 'width:' + pct + '%' })),
+      nt ? h('div', { class: 'who' }, 'ระดับถัดไป: ' + nt.emoji + ' ' + nt.name + ' ที่ Lv ' + nt.from) : null,
+      h('div', { class: 'who' }, 'ได้ XP จากคะแนนที่ครูให้ เช็กชื่อ และรหัสการบ้าน · ทุก 5 เลเวลได้กล่อง ทุก 10 เลเวลได้โล่'));
+  }
   function meCard() {
     const m = S.me;
     return h('div', { class: 'card panel' },
       h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start' },
         h('div', {}, h('h2', {}, m.name), h('div', { class: 'big' }, m.points),
           h('div', { class: 'who' }, 'คะแนน · อันดับ ' + m.rank + ' จาก ' + m.players))),
+      levelBlock(m),
       h('div', { class: 'tags' },
         h('span', { class: 'tag' }, 'โล่ ×' + m.shield), h('span', { class: 'tag' }, 'กล่อง ×' + m.boxes),
         m.gifts > 0 ? h('span', { class: 'tag' }, 'บัตรมอบคะแนน ×' + m.gifts) : null,
@@ -285,7 +312,7 @@
     const ids = S.roster.slice();
     if (S.sortMode === 'pts') ids.sort((a, b) => b.points - a.points || String(a.name).localeCompare(b.name, 'th'));
     const grid = ids.length ? h('div', { class: 'grid' }, ...ids.map(s => h('button', { class: 'tile', type: 'button', 'aria-pressed': String(s.id === S.sel), onclick: () => { S.sel = s.id; S.confirmDel = ''; render(); } },
-      h('span', { class: 'nm' }, s.name), h('span', { class: 'pt' }, s.points),
+      h('span', { class: 'nm' }, s.name), h('span', { class: 'pt' }, s.points), lvBadge(s.level, false, true),
       h('span', { class: 'tags' }, s.shield > 0 ? h('span', { class: 'tag' }, 'โล่ ×' + s.shield) : null, s.boxes > 0 ? h('span', { class: 'tag' }, 'กล่อง ×' + s.boxes) : null,
         s.animal ? h('span', { class: 'tag' }, 'ถือสัตว์') : null, s.weapon ? h('span', { class: 'tag' }, 'อาวุธ') : null, s.prank > 0 ? h('span', { class: 'tag' }, 'โดนแกล้ง') : null))))
       : h('div', { class: 'empty card' }, 'ยังไม่มีนักเรียน ให้นักเรียนสมัครด้วยรหัสห้องด้านขวา');
@@ -303,7 +330,8 @@
     const v = () => Math.max(1, Math.floor(Number(adj.value)) || 1);
     return h('div', { class: 'card panel' },
       h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start' },
-        h('div', {}, h('h2', {}, s.name), h('div', { class: 'big' }, s.points), h('div', { class: 'who' }, 'ชื่อผู้ใช้ ' + s.username + ' · โล่ ×' + s.shield + ' · กล่อง ×' + s.boxes)),
+        h('div', {}, h('h2', {}, s.name), h('div', { class: 'big' }, s.points), h('div', { class: 'who' }, 'ชื่อผู้ใช้ ' + s.username + ' · โล่ ×' + s.shield + ' · กล่อง ×' + s.boxes + (Number.isInteger(s.xp) ? ' · XP ' + s.xp : '')),
+          lvBadge(s.level, true)),
         h('button', { class: 'btn sm', onclick: () => { S.sel = ''; render(); } }, 'ปิด')),
       h('h2', {}, 'ให้คะแนน'),
       h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => act('teacher_award', { pid: s.id, kind: 'correct' }) }, 'ตอบถูก +5'),
@@ -366,13 +394,18 @@
     const st = S.settings || {};
     const jc = h('input', { type: 'text', id: 'joinCode', value: st.join_code || '', autocomplete: 'off', 'aria-label': 'รหัสห้อง' });
     const cc = h('input', { type: 'text', id: 'ckCode', value: st.checkin_code || '', autocomplete: 'off', placeholder: 'ว่าง = ปิดเช็กชื่อ', 'aria-label': 'รหัสเช็กชื่อ' });
+    const pace = h('input', { type: 'number', min: '200', max: '20000', id: 'paceXp', value: String(st.level99_xp || ''), inputmode: 'numeric', 'aria-label': 'XP รวมถึงเลเวล 99' });
     return h('div', { class: 'card panel' }, h('h2', {}, 'รหัสของห้อง'),
       h('label', { class: 'fld', for: 'joinCode' }, 'รหัสห้อง (ให้นักเรียนใช้สมัครครั้งแรก)', jc),
       h('button', { class: 'btn', onclick: () => act('teacher_set_codes', { join_code: jc.value }) }, 'บันทึกรหัสห้อง'),
       h('label', { class: 'fld', for: 'ckCode' }, 'รหัสเช็กชื่อของวันนี้ (บอกนักเรียนในห้อง ควรเปลี่ยนทุกวัน)', cc),
       h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: () => act('teacher_set_codes', { checkin_code: cc.value }) }, 'บันทึกรหัสเช็กชื่อ'),
-        h('button', { class: 'btn', onclick: () => act('teacher_set_codes', { checkin_code: '' }) }, 'ปิดเช็กชื่อ')));
+        h('button', { class: 'btn', onclick: () => act('teacher_set_codes', { checkin_code: '' }) }, 'ปิดเช็กชื่อ')),
+      Number.isInteger(st.level99_xp) ? [
+        h('label', { class: 'fld', for: 'paceXp' }, 'XP รวมที่ต้องใช้ถึงเลเวล 99 (ยิ่งมากยิ่งอัปช้า)', pace),
+        h('div', { class: 'who' }, 'ค่าเริ่มต้น 1500 ถ้าเด็กได้วันละ 5–10 คะแนน ถึง Lv 50 ราวหนึ่งเทอม และ Lv 99 ราวสิ้นปี ปรับแล้วเลเวลของทุกคนคำนวณใหม่ทันที (ไม่แจกรางวัลย้อนหลัง)'),
+        h('button', { class: 'btn', onclick: () => act('teacher_set_pace', { total_xp: Math.floor(Number(pace.value)) || 0 }) }, 'บันทึกจังหวะเลเวล')] : null);
   }
 
   /* ---------- หน้าเข้าสู่ระบบ ---------- */

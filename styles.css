@@ -75,3 +75,19 @@ label.fld{display:flex;flex-direction:column;gap:4px;font-size:.9rem;color:var(-
 #app.busy .btn{opacity:.6;pointer-events:none}
 
 .hwcode{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.3rem;font-weight:700;letter-spacing:.12em;color:var(--accent)}
+
+/* เลเวล */
+.lv{--tc:#2e9e5b;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;border:1.5px solid var(--tc);color:var(--tc);
+  background:color-mix(in srgb,var(--tc) 12%,transparent);border-radius:999px;padding:1px 9px;font-size:.78rem;font-weight:700;line-height:1.5}
+.lv.sm{padding:0 6px;font-size:.7rem;border-width:1px}
+.tier-1{--tc:#2e9e5b}.tier-2{--tc:#0f8f8f}.tier-3{--tc:#b8693d}.tier-4{--tc:#7a8aa6}.tier-5{--tc:#b88a00}
+.tier-6{--tc:#1798b8}.tier-7{--tc:#8e5be0}.tier-8{--tc:#d97f00}.tier-9{--tc:#e5483a}.tier-10{--tc:#c2185b}
+.tier-11{border-color:transparent;color:#fff;background:linear-gradient(90deg,#ff7a1a,#e0409a,#7a5cff)}
+@media(prefers-color-scheme:dark){
+  .tier-1{--tc:#5fd08b}.tier-2{--tc:#4fd1c5}.tier-3{--tc:#e49a6b}.tier-4{--tc:#b4c0d8}.tier-5{--tc:#ffd24a}
+  .tier-6{--tc:#5fd3f0}.tier-7{--tc:#b794ff}.tier-8{--tc:#ffb04a}.tier-9{--tc:#ff8a80}.tier-10{--tc:#ff7ab6}}
+.lvbox{display:flex;flex-direction:column;gap:6px}
+.xpbar{height:8px;border-radius:999px;background:var(--soft);overflow:hidden}
+.xpbar i{display:block;height:100%;background:var(--teal);border-radius:999px;transition:width .4s}
+@media(prefers-reduced-motion:reduce){.xpbar i{transition:none}}
+.tile .lv{align-self:flex-start}
