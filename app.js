@@ -670,6 +670,21 @@ function rosterRow(e) {
 }
 
 /* ---------- student ---------- */
+function canStudentWrite() {
+  return parseRoom(A.room || '').kind === 'textdb';
+}
+async function studentDo(fn) {
+  if (!canStudentWrite()) { toast('ห้องนี้ให้ครูกดซื้อ/เปิดกล่องให้'); return; }
+  try {
+    const f = await apiGet(A.room);
+    if (f) {
+      const n = normalizeState(f);
+      if (n.updatedAt > (A.state.updatedAt || 0)) A.state = n;
+    }
+  } catch (e) { }
+  fn();
+}
+
 function loginView() {
   const list = Object.keys(students()).sort(byName);
   if (!list.length) {
@@ -755,7 +770,7 @@ function meView() {
 
   const badgeList = [
     h('div', { class: 'badge' }, h('span', { class: 'b-label' }, 'โล่กันขโมย'), h('span', { class: 'b-val tnum' }, String(me.shield || 0)), h('span', { class: 'b-sub' }, 'กันได้ ' + (me.shield || 0) + ' ครั้ง')),
-    h('div', { class: 'badge' }, h('span', { class: 'b-label' }, 'กล่องสุ่ม'), h('span', { class: 'b-val tnum' }, String(me.boxes || 0)), h('span', { class: 'b-sub' }, 'รอเปิดที่ครู')),
+    h('div', { class: 'badge' }, h('span', { class: 'b-label' }, 'กล่องสุ่ม'), h('span', { class: 'b-val tnum' }, String(me.boxes || 0)), h('span', { class: 'b-sub' }, 'กดเปิดได้เอง')),
     h('div', { class: 'badge' }, h('span', { class: 'b-label' }, 'บัตรมอบคะแนน'), h('span', { class: 'b-val tnum' }, String((me.items || {}).gift || 0)), h('span', { class: 'b-sub' }, 'แบ่งให้เพื่อนได้')),
     h('div', { class: 'badge' }, h('span', { class: 'b-label' }, 'เช็กชื่อวันนี้'), h('span', { class: 'b-val' }, me.lastCheckin === today() ? 'แล้ว' : 'ยังไม่'), h('span', { class: 'b-sub' }, me.lastCheckin === today() ? 'ได้คะแนนแล้ววันนี้' : 'รอครูเช็กชื่อ'))
   ];
@@ -763,6 +778,37 @@ function meView() {
   return h('div', { class: 'stack' },
     hero,
     h('div', { class: 'badges' }, ...badgeList),
+    h('section', { class: 'card stack' },
+      h('div', { class: 'spread' },
+        h('div', {},
+          h('p', { class: 'field-label' }, 'กล่องสุ่มของฉัน'),
+          h('h2', { class: 'tnum' }, (me.boxes || 0) + ' กล่อง')
+        ),
+        h('button', {
+          class: 'btn primary', type: 'button',
+          disabled: (me.boxes || 0) < 1 || !!me.animal || !canStudentWrite(),
+          onclick: () => studentDo(() => openBox(A.me))
+        }, me.animal ? 'ใช้สัตว์ที่ได้ก่อน' : 'เปิดกล่องสุ่ม')
+      ),
+      h('p', { class: 'hint' }, canStudentWrite()
+        ? 'ได้คะแนนทุกครั้งจะได้กล่องสุ่มเพิ่ม 1 กล่อง กดเปิดเองได้เลย ครูก็เปิดให้ได้เหมือนกัน'
+        : 'ห้องนี้ครูเป็นคนกดเปิดกล่องให้')
+    ),
+    h('section', { class: 'card stack' },
+      h('h2', {}, 'ร้านค้า'),
+      h('p', { class: 'hint' }, 'ใช้คะแนนของตัวเองซื้อของ — ตอนนี้มี ' + mine.points + ' คะแนน'),
+      h('div', { class: 'inv' },
+        ...['box', 'shield', 'gift'].map(k => h('div', { class: 'item' },
+          h('b', {}, SHOP[k].name),
+          h('small', {}, SHOP[k].desc),
+          h('button', {
+            class: 'btn sm', type: 'button',
+            disabled: (mine.points || 0) < PRICES[k] || !canStudentWrite(),
+            onclick: () => studentDo(() => buy(A.me, k))
+          }, 'ซื้อ ' + PRICES[k] + ' คะแนน')
+        ))
+      )
+    ),
     animal ? h('section', { class: 'card stack' },
       h('div', { class: 'animal-top' },
         h('div', {},
@@ -1116,6 +1162,7 @@ function storageCard() {
     return h('section', { class: 'card stack' },
       h('h2', {}, 'เก็บข้อมูลถาวรบน GitHub'),
       h('p', { class: 'hint' }, 'ห้องนี้เก็บข้อมูลและประวัติทุกเวอร์ชันไว้ใน Gist ของครู ไม่หมดอายุ และย้อนกู้คืนได้ทุกครั้งที่บันทึก'),
+      h('p', { class: 'hint' }, 'หมายเหตุ: โหมดนี้นักเรียนซื้อของ/เปิดกล่องสุ่มเองไม่ได้ ครูต้องกดในแผงนักเรียนให้ (หรือใช้ห้องแบบธรรมดาที่ให้นักเรียนกดเองได้)'),
       h('div', { class: 'row' },
         h('a', { class: 'btn sm', href: 'https://gist.github.com/' + r.owner + '/' + r.id, target: '_blank', rel: 'noopener' }, 'เปิดดูไฟล์บน Gist'),
         h('button', { class: 'btn sm', type: 'button', onclick: async () => { await copyText(fullLink()); toast('คัดลอกลิงก์แล้ว'); } }, icon('copy'), 'คัดลอกลิงก์ห้อง')
