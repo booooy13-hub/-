@@ -28,7 +28,7 @@
   let sb = null;
   const REF = { rarity: {}, animals: {}, weapons: {}, shop: {} };
   const S = { me: null, lb: null, feed: [], mates: [], roster: [], settings: null,
-    sel: '', pending: null, confirmDel: '', tab: 'login', busy: false, sortMode: 'name', authMsg: '', authBusy: false, form: {} };
+    sel: '', pending: null, confirmDel: '', hw: [], hwReady: true, hwDetail: null, hwForm: { title: '', pts: '3', code: '' }, hwInput: '', tab: 'login', busy: false, sortMode: 'name', authMsg: '', authBusy: false, form: {} };
   let pollTimer = null;
 
   /* ---------- เรียกเซิร์ฟเวอร์ ---------- */
@@ -41,6 +41,7 @@
     const m = String((e && e.message) || e || '');
     if (/Failed to fetch|NetworkError|network/i.test(m)) return 'ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่';
     if (/JWT|expired|not logged|กรุณาเข้าสู่ระบบ/i.test(m)) return 'หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่';
+    if (/Could not find the function|schema cache/i.test(m)) return 'ฟีเจอร์นี้ยังไม่พร้อม ให้ครูอัปเดตฐานข้อมูล (รัน schema.sql ใหม่ใน Supabase)';
     return m || 'เกิดข้อผิดพลาด';
   }
   async function loadRef() {
@@ -56,11 +57,12 @@
   async function refresh() {
     const me = await rpc('get_me');
     const jobs = [rpc('get_leaderboard'), rpc('get_feed')];
-    if (me.is_teacher) jobs.push(rpc('teacher_roster'), rpc('teacher_get_settings'));
+    if (me.is_teacher) jobs.push(rpc('teacher_roster'), rpc('teacher_get_settings'), rpc('teacher_hw_list').catch(() => null),
+      S.hwDetail ? rpc('teacher_hw_detail', { hid: S.hwDetail.id }).catch(() => null) : Promise.resolve(null));
     else jobs.push(rpc('get_classmates'));
     const r = await Promise.all(jobs);
     S.me = me; S.lb = r[0]; S.feed = r[1] || [];
-    if (me.is_teacher) { S.roster = r[2] || []; S.settings = r[3]; } else { S.mates = r[2] || []; }
+    if (me.is_teacher) { S.roster = r[2] || []; S.settings = r[3]; S.hwReady = r[4] !== null; S.hw = r[4] || []; if (S.hwDetail) S.hwDetail = r[5] || null; } else { S.mates = r[2] || []; }
     if (S.sel && !S.roster.some(x => x.id === S.sel)) S.sel = '';
   }
   async function act(fn, args) {
@@ -199,6 +201,19 @@
     return h('div', { class: 'card panel' }, h('h2', {}, 'เช็กชื่อ +3 คะแนน'),
       h('div', { class: 'row' }, h('div', { style: 'flex:1 1 200px' }, inp), h('button', { class: 'btn primary', onclick: go }, 'เช็กชื่อ')));
   }
+  function homeworkCard() {
+    const inp = h('input', { type: 'text', id: 'hwcode', placeholder: 'รหัสท้ายใบงานหรือเฉลย', autocomplete: 'off', autocapitalize: 'characters', value: S.hwInput || '', 'aria-label': 'รหัสการบ้าน' });
+    inp.addEventListener('input', () => { S.hwInput = inp.value; });
+    const go = async () => {
+      const v = inp.value.trim(); if (!v) return;
+      const d = await act('redeem_homework', { code: v });
+      if (d && d.ok) { S.hwInput = ''; render(); }
+    };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    return h('div', { class: 'card panel' }, h('h2', {}, 'ส่งการบ้าน'),
+      h('div', { class: 'row' }, h('div', { style: 'flex:1 1 200px' }, inp), h('button', { class: 'btn primary', onclick: go }, 'รับคะแนน')),
+      h('div', { class: 'who' }, 'ทำการบ้านเสร็จแล้วกรอกรหัสที่ครูซ่อนไว้ ได้คะแนนและกล่อง 1 ใบ (แต่ละรหัสรับได้ครั้งเดียว)'));
+  }
   const effAnimal = () => S.me.animal === 'chameleon' ? (S.me.copy || '') : S.me.animal;
   const needsTarget = () => { const a = REF.animals[effAnimal()]; return !!(a && a.needs_target); };
   function boxCard() {
@@ -260,7 +275,7 @@
   }
   function studentView() {
     return h('div', { class: 'layout' },
-      h('section', { class: 'panel' }, meCard(), checkinCard(), ...boxCard(), weaponCard(), pickerCard(), shopCard()),
+      h('section', { class: 'panel' }, meCard(), checkinCard(), homeworkCard(), ...boxCard(), weaponCard(), pickerCard(), shopCard()),
       h('aside', { class: 'panel' }, leaderboardCard(), feedCard()));
   }
 
@@ -280,7 +295,7 @@
           h('button', { 'aria-pressed': String(S.sortMode === 'name'), onclick: () => { S.sortMode = 'name'; render(); } }, 'เรียงตามชื่อ'),
           h('button', { 'aria-pressed': String(S.sortMode === 'pts'), onclick: () => { S.sortMode = 'pts'; render(); } }, 'เรียงตามคะแนน'))),
         grid),
-      h('aside', { class: 'panel' }, studentPanel(sel), settingsCard(), leaderboardCard(), feedCard()));
+      h('aside', { class: 'panel' }, studentPanel(sel), hwCard(), settingsCard(), leaderboardCard(), feedCard()));
   }
   function studentPanel(s) {
     if (!s) return h('div', { class: 'card empty' }, 'แตะชื่อนักเรียนทางซ้ายเพื่อให้คะแนนและจัดการ');
@@ -300,6 +315,52 @@
       h('div', { class: 'row' }, S.confirmDel === s.id
         ? [h('button', { class: 'btn danger', onclick: () => act('teacher_delete', { pid: s.id }) }, 'ยืนยันลบ ' + s.name), h('button', { class: 'btn', onclick: () => { S.confirmDel = ''; render(); } }, 'ยกเลิก')]
         : h('button', { class: 'btn danger sm', onclick: () => { S.confirmDel = s.id; render(); } }, 'ลบนักเรียนคนนี้')));
+  }
+  async function showHw(id) {
+    if (S.hwDetail && S.hwDetail.id === id) { S.hwDetail = null; return render(); }
+    try { S.hwDetail = await rpc('teacher_hw_detail', { hid: id }); render(); } catch (e) { toast(errText(e)); }
+  }
+  function hwCard() {
+    if (!S.hwReady) return h('div', { class: 'card panel' }, h('h2', {}, 'รหัสการบ้าน'),
+      h('div', { class: 'banner warn' }, 'ฐานข้อมูลยังไม่มีระบบรหัสการบ้าน: เปิด Supabase > SQL Editor แล้วรันไฟล์ schema.sql ใหม่อีกครั้ง (รันซ้ำได้ ข้อมูลเดิมไม่หาย) จากนั้นกดรีเฟรช'));
+    const F = S.hwForm;
+    const field = (id, key, label, attrs) => {
+      const inp = h('input', Object.assign({ type: 'text', id, autocomplete: 'off', value: F[key] || '', 'aria-label': label }, attrs || {}));
+      inp.addEventListener('input', () => { F[key] = inp.value; });
+      return inp;
+    };
+    const title = field('hwTitle', 'title', 'ชื่อการบ้าน', { placeholder: 'เช่น ใบงานที่ 5 ร้อยละ' });
+    const pts = field('hwPts', 'pts', 'คะแนนที่ได้', { type: 'number', min: '1', max: '20', inputmode: 'numeric' });
+    const code = field('hwCode', 'code', 'รหัส (เว้นว่างให้ระบบสุ่ม)', { placeholder: 'เว้นว่าง = สุ่มให้', autocapitalize: 'characters' });
+    const create = async () => {
+      const d = await act('teacher_hw_create', { title: title.value, pts: Math.floor(Number(pts.value)) || 3, code: code.value.trim() || null });
+      if (d && d.ok) { S.hwForm = { title: '', pts: '3', code: '' }; render(); }
+    };
+    const list = S.hw.length ? S.hw.map(x => {
+      const detail = S.hwDetail && S.hwDetail.id === x.id ? S.hwDetail : null;
+      return h('div', { class: 'item' },
+        h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' },
+          h('span', { class: 'hwcode' }, x.code), h('span', { class: 'tag' }, x.active ? 'เปิดรับ' : 'ปิดรับ')),
+        h('b', {}, x.title),
+        h('small', {}, 'ได้ +' + x.pts + ' คะแนน · ส่งแล้ว ' + x.claimed + ' จาก ' + x.total + ' คน'),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn sm', onclick: () => showHw(x.id) }, detail ? 'ซ่อนรายชื่อ' : 'ดูว่าใครส่ง'),
+          h('button', { class: 'btn sm', onclick: () => act('teacher_hw_set_active', { hid: x.id, is_on: !x.active }) }, x.active ? 'ปิดรับ' : 'เปิดรับ'),
+          S.confirmDel === 'hw:' + x.id
+            ? [h('button', { class: 'btn danger sm', onclick: () => act('teacher_hw_delete', { hid: x.id }) }, 'ยืนยันลบ'), h('button', { class: 'btn sm', onclick: () => { S.confirmDel = ''; render(); } }, 'ยกเลิก')]
+            : h('button', { class: 'btn danger sm', onclick: () => { S.confirmDel = 'hw:' + x.id; render(); } }, 'ลบ')),
+        detail ? h('div', { class: 'who' },
+          h('div', {}, 'ส่งแล้ว (' + detail.done.length + '): ' + (detail.done.join(', ') || '-')),
+          h('div', {}, 'ยังไม่ส่ง (' + detail.missing.length + '): ' + (detail.missing.join(', ') || '-'))) : null);
+    }) : [h('div', { class: 'who' }, 'ยังไม่มีรหัสการบ้าน')];
+    return h('div', { class: 'card panel' }, h('h2', {}, 'รหัสการบ้าน'),
+      h('div', { class: 'who' }, 'สร้างรหัสต่อใบงาน แล้วซ่อนไว้ท้ายใบงานหรือเฉลย นักเรียนกรอกเองเพื่อรับคะแนนและกล่อง 1 ใบ คนละครั้งต่อรหัส'),
+      h('label', { class: 'fld', for: 'hwTitle' }, 'ชื่อการบ้าน', title),
+      h('div', { class: 'row' },
+        h('label', { class: 'fld', for: 'hwPts', style: 'width:110px' }, 'คะแนน (1–20)', pts),
+        h('label', { class: 'fld', for: 'hwCode', style: 'flex:1 1 140px' }, 'รหัส (ไม่ใส่ = สุ่ม)', code)),
+      h('button', { class: 'btn primary', onclick: create }, 'สร้างรหัสการบ้าน'),
+      h('div', { class: 'inv' }, ...list));
   }
   function settingsCard() {
     const st = S.settings || {};

@@ -83,6 +83,28 @@ insert into public.settings(key, value) values
 on conflict (key) do nothing;
 
 
+-- ===== รหัสการบ้าน: ครูสร้างรหัสต่อใบงาน นักเรียนกรอกเพื่อรับคะแนน+กล่อง คนละครั้งต่อรหัส =====
+alter table public.players add column if not exists hw_fails int not null default 0;
+alter table public.players add column if not exists hw_fail_day date;
+
+create table if not exists public.homework_codes (
+  id bigint generated always as identity primary key,
+  code text not null unique,                       -- เก็บเป็นตัวพิมพ์ใหญ่
+  title text not null,
+  pts int not null default 3 check (pts between 1 and 20),
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.homework_claims (
+  code_id bigint not null references public.homework_codes(id) on delete cascade,
+  player_id uuid not null references public.players(id) on delete cascade,
+  ts timestamptz not null default now(),
+  primary key (code_id, player_id)
+);
+alter table public.homework_codes  enable row level security;   -- ไม่มี policy: เข้าถึงผ่านฟังก์ชันเท่านั้น
+alter table public.homework_claims enable row level security;
+
+
 -- ===== ข้อมูลเริ่มต้น (สร้างจากชุดสัตว์ 41 ตัว และอาวุธ 7 ชิ้น) =====
 
 insert into public.game_rarity(key,name,weight,sort) values
@@ -694,6 +716,108 @@ begin
   return public.teacher_get_settings();
 end $$;
 
+-- ---------- รหัสการบ้าน ----------
+-- นักเรียนกรอกรหัส: ถูก = ได้คะแนน + กล่อง 1 ใบ (ใช้ได้คนละครั้งต่อรหัส)
+-- รหัสผิดคืน ok=false (ไม่ raise) เพื่อให้ตัวนับผิดถูกบันทึก ผิดเกิน 8 ครั้งต่อวันถูกล็อก
+create or replace function public.redeem_homework(code text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare me public.players; hw public.homework_codes; msg text;
+        today date := (now() at time zone 'Asia/Bangkok')::date;
+        c text := upper(trim(coalesce(code, '')));
+begin
+  me := public._me_student();
+  if c = '' then raise exception 'กรอกรหัสการบ้านก่อน'; end if;
+  if me.hw_fail_day = today and me.hw_fails >= 8 then
+    return jsonb_build_object('ok', false, 'msg', 'ใส่รหัสการบ้านผิดเกินกำหนดของวันนี้ ให้ถามครู');
+  end if;
+  select * into hw from public.homework_codes h where h.code = c and h.active;
+  if not found then
+    update public.players
+       set hw_fails = case when hw_fail_day = today then hw_fails + 1 else 1 end, hw_fail_day = today
+     where id = me.id;
+    return jsonb_build_object('ok', false, 'msg', 'รหัสการบ้านไม่ถูกต้อง หรือครูปิดรับแล้ว');
+  end if;
+  if exists (select 1 from public.homework_claims k where k.code_id = hw.id and k.player_id = me.id) then
+    raise exception 'คุณรับคะแนนการบ้านนี้ไปแล้ว';
+  end if;
+  insert into public.homework_claims(code_id, player_id) values (hw.id, me.id);
+  msg := public._award(me.id, hw.pts, 'ส่งการบ้าน: ' || hw.title);
+  perform public._log(msg);
+  return jsonb_build_object('ok', true, 'msg', msg);
+end $$;
+
+-- รายการรหัสของครู (ล่าสุด 30 รายการ) พร้อมจำนวนคนที่ส่งแล้ว
+create or replace function public.teacher_hw_list() returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  perform public._require_teacher();
+  return coalesce((select jsonb_agg(x order by (x->>'id')::bigint desc) from (
+    select jsonb_build_object('id', h.id, 'code', h.code, 'title', h.title, 'pts', h.pts, 'active', h.active,
+             'created_at', h.created_at,
+             'claimed', (select count(*) from public.homework_claims k where k.code_id = h.id),
+             'total', (select count(*) from public.players where not is_teacher)) x
+      from public.homework_codes h order by h.id desc limit 30) t), '[]'::jsonb);
+end $$;
+
+-- สร้างรหัส: ไม่ใส่ code = สุ่ม 6 ตัว (ไม่มี O/0/I/1 ที่สับสน)
+create or replace function public.teacher_hw_create(title text, pts int default 3, code text default null) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare t text := trim(coalesce(title, '')); c text := upper(trim(coalesce(code, '')));
+        chars constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; b bytea; i int; tries int := 0; hid bigint;
+begin
+  perform public._require_teacher();
+  if t = '' or length(t) > 60 then raise exception 'ตั้งชื่อการบ้านก่อน (ไม่เกิน 60 ตัวอักษร)'; end if;
+  if pts is null or pts < 1 or pts > 20 then raise exception 'คะแนนต้องอยู่ระหว่าง 1 ถึง 20'; end if;
+  if c <> '' then
+    if c !~ '^[A-Z0-9]{4,12}$' then raise exception 'รหัสใช้ได้เฉพาะ A-Z และตัวเลข ยาว 4–12 ตัว'; end if;
+    if exists (select 1 from public.homework_codes h where h.code = c) then raise exception 'รหัสนี้มีอยู่แล้ว'; end if;
+  else
+    loop
+      b := decode(replace(gen_random_uuid()::text, '-', ''), 'hex');
+      c := '';
+      for i in 0..5 loop c := c || substr(chars, (get_byte(b, i) % 32) + 1, 1); end loop;
+      exit when not exists (select 1 from public.homework_codes h where h.code = c);
+      tries := tries + 1;
+      if tries > 20 then raise exception 'สร้างรหัสไม่สำเร็จ ลองใหม่'; end if;
+    end loop;
+  end if;
+  insert into public.homework_codes(code, title, pts) values (c, t, pts) returning id into hid;
+  return jsonb_build_object('ok', true, 'id', hid, 'code', c, 'msg', 'สร้างรหัสการบ้าน ' || c || ' แล้ว');
+end $$;
+
+create or replace function public.teacher_hw_set_active(hid bigint, is_on boolean) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  perform public._require_teacher();
+  update public.homework_codes set active = coalesce(is_on, false) where id = hid;
+  if not found then raise exception 'ไม่พบรหัสการบ้านนี้'; end if;
+  return jsonb_build_object('ok', true, 'msg', case when is_on then 'เปิดรับรหัสแล้ว' else 'ปิดรับรหัสแล้ว' end);
+end $$;
+
+-- ลบรหัส (คะแนนที่แจกไปแล้วไม่ถูกหัก)
+create or replace function public.teacher_hw_delete(hid bigint) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  perform public._require_teacher();
+  delete from public.homework_codes where id = hid;
+  if not found then raise exception 'ไม่พบรหัสการบ้านนี้'; end if;
+  return jsonb_build_object('ok', true, 'msg', 'ลบรหัสการบ้านแล้ว');
+end $$;
+
+-- ใครส่งแล้ว / ใครยังไม่ส่ง
+create or replace function public.teacher_hw_detail(hid bigint) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  perform public._require_teacher();
+  if not exists (select 1 from public.homework_codes where id = hid) then raise exception 'ไม่พบรหัสการบ้านนี้'; end if;
+  return jsonb_build_object(
+    'id', hid,
+    'done', coalesce((select jsonb_agg(p.name order by p.name) from public.players p
+                       join public.homework_claims k on k.player_id = p.id and k.code_id = hid where not p.is_teacher), '[]'::jsonb),
+    'missing', coalesce((select jsonb_agg(p.name order by p.name) from public.players p
+                          where not p.is_teacher and not exists (select 1 from public.homework_claims k where k.player_id = p.id and k.code_id = hid)), '[]'::jsonb));
+end $$;
+
 -- ---------- สิทธิ์: ปิดทั้งหมดก่อน แล้วเปิดเฉพาะที่จำเป็น ----------
 alter default privileges in schema public revoke execute on functions from public, anon, authenticated;
 revoke all on all tables    in schema public from anon, authenticated;
@@ -707,7 +831,9 @@ grant execute on function
   public.checkin(text), public.buy_item(text), public.open_box(), public.use_animal(uuid),
   public.use_weapon(uuid[]), public.gift_points(uuid, int),
   public.teacher_roster(), public.teacher_award(uuid, text), public.teacher_adjust(uuid, int),
-  public.teacher_delete(uuid), public.teacher_get_settings(), public.teacher_set_codes(text, text)
+  public.teacher_delete(uuid), public.teacher_get_settings(), public.teacher_set_codes(text, text),
+  public.redeem_homework(text), public.teacher_hw_list(), public.teacher_hw_create(text, int, text),
+  public.teacher_hw_set_active(bigint, boolean), public.teacher_hw_delete(bigint), public.teacher_hw_detail(bigint)
   to authenticated;
 
 -- ---------- ขั้นตอนหลังรัน ----------

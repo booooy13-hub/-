@@ -73,3 +73,5 @@ label.fld{display:flex;flex-direction:column;gap:4px;font-size:.9rem;color:var(-
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:.9rem;max-width:90vw;z-index:20;text-align:center}
 @media (prefers-reduced-motion:no-preference){.pop{animation:pop .25s ease-out}@keyframes pop{from{transform:scale(.97);opacity:.6}}}
 #app.busy .btn{opacity:.6;pointer-events:none}
+
+.hwcode{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.3rem;font-weight:700;letter-spacing:.12em;color:var(--accent)}
