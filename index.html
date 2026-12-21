@@ -1,419 +1,56 @@
-<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="คะแนนห้องเรา"><meta name="theme-color" content="#ff7a1a"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><title>สนามสะสมคะแนน</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;700&family=Prompt:wght@600;700&display=swap">
-<style>
-/* Layout: teacher console. Student tiles on the left, the tapped student's control panel and the activity feed on the right; stacks on a phone. */
-:root{
-  --bg:#f5f6fb; --surface:#ffffff; --ink:#1b2140; --muted:#5d6486; --line:#dfe2ef;
-  --accent:#ff7a1a; --accent-ink:#ffffff; --teal:#12907f; --warn:#c9382f; --legend:#9a6b00;
-  --soft:#eceefa;
-  --f-display:'Prompt','Noto Sans Thai',system-ui,sans-serif;
-  --f-body:'Noto Sans Thai','Sarabun',system-ui,sans-serif;
-}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#12162b; --surface:#1b2040; --ink:#eef0ff; --muted:#a4abd0; --line:#2e3560;
-  --accent:#ff9a4a; --accent-ink:#1b1204; --teal:#46d1bd; --warn:#ff8a80; --legend:#ffd24a; --soft:#252b54; color-scheme:dark}}
-:root[data-theme="dark"]{
-  --bg:#12162b; --surface:#1b2040; --ink:#eef0ff; --muted:#a4abd0; --line:#2e3560;
-  --accent:#ff9a4a; --accent-ink:#1b1204; --teal:#46d1bd; --warn:#ff8a80; --legend:#ffd24a; --soft:#252b54; color-scheme:dark}
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}
-body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.5;
-  padding-block:16px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-.wrap{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:16px;min-width:0}
-h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.25}
-h1{font-size:1.6rem} h2{font-size:1.15rem}
-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.who{font-size:.85rem;color:var(--muted)}
-.panel{display:flex;flex-direction:column;gap:12px;min-width:0}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
-.banner{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:.9rem;color:var(--muted)}
-.banner.warn{color:var(--warn)}
-button,input{font:inherit;color:inherit}
-.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 14px;cursor:pointer;min-height:48px}
-.btn:hover{border-color:var(--accent)}
-.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:700}
-.btn.danger{color:var(--warn)}
-.btn.sm{min-height:40px;padding:6px 12px}
-.btn:disabled{opacity:.45;cursor:not-allowed}
-:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-input[type=text],input[type=number]{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:48px;width:100%}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:0}
-.row>*{min-width:0}
-.seg{display:inline-flex;background:var(--soft);padding:3px;border-radius:10px;gap:2px}
-.seg button{border:0;background:transparent;color:var(--muted);padding:6px 12px;border-radius:8px;cursor:pointer;min-height:36px}
-.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(20,25,60,.15)}
-.layout{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}
-@media (min-width:820px){.layout{grid-template-columns:1.05fr 1fr}.side{position:sticky;top:env(safe-area-inset-top,0px)}}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.tile{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;cursor:pointer;min-height:92px}
-.tile:hover{border-color:var(--accent)}
-.tile[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
-.tile .rk{font-size:.75rem;color:var(--muted)}
-.tile .nm{font-weight:500;overflow-wrap:anywhere}
-.tile .pt{font-family:var(--f-display);font-weight:700;font-size:1.5rem;font-variant-numeric:tabular-nums;line-height:1.1}
-.tags{display:flex;gap:6px;flex-wrap:wrap}
-.tag{font-size:.75rem;background:var(--soft);border-radius:999px;padding:1px 8px;color:var(--muted)}
-.rar{font-size:.75rem;font-weight:700;border-radius:999px;padding:1px 10px;border:1px solid currentColor;white-space:nowrap}
-.rar.common{color:var(--muted)} .rar.rare{color:var(--teal)} .rar.epic{color:var(--accent)} .rar.legend{color:var(--legend)}
-.big{font-family:var(--f-display);font-weight:700;font-size:2.6rem;line-height:1;font-variant-numeric:tabular-nums}
-.inv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
-.item{border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;background:var(--bg)}
-.item b{font-family:var(--f-display)}
-.item small{color:var(--muted)}
-.animal{border:2px solid var(--accent);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px;background:var(--surface)}
-.animal .an{font-family:var(--f-display);font-weight:700;font-size:1.3rem}
-.feed{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:.9rem;color:var(--muted)}
-.feed li{border-left:3px solid var(--line);padding-left:10px}
-.empty{text-align:center;color:var(--muted);padding:22px 8px}
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:.9rem;max-width:90vw;z-index:20}
-@media (prefers-reduced-motion:no-preference){.pop{animation:pop .25s ease-out}@keyframes pop{from{transform:scale(.97);opacity:.6}}}
-</style>
-
-</head><body><div class="wrap">
-  <header>
-    <div><h1>สนามสะสมคะแนน</h1><div class="who" id="who"></div></div>
-    <div class="row">
-      <div class="seg" role="group" aria-label="เรียงรายชื่อ">
-        <button id="s-name" aria-pressed="true">เรียงตามชื่อ</button>
-        <button id="s-pts" aria-pressed="false">เรียงตามคะแนน</button>
-      </div>
-      <button class="btn sm" id="manageBtn" hidden aria-expanded="false">จัดการรายชื่อ</button>
-    </div>
-  </header>
-  <div id="status" class="banner" hidden></div>
-  <div id="manage" class="card" hidden>
-    <h2>เพิ่มนักเรียน</h2>
-    <form id="addForm" class="row" style="margin-top:10px">
-      <input type="text" id="newName" placeholder="ชื่อนักเรียน หรือเลขที่ ชื่อ" maxlength="40" aria-label="ชื่อนักเรียน" style="flex:1 1 220px">
-      <button class="btn primary" type="submit">เพิ่ม</button>
-    </form>
-    <div class="row" style="margin-top:12px">
-      <button class="btn sm" id="exportBtn" type="button">สำรองข้อมูล</button>
-      <label class="btn sm" for="importFile" style="display:inline-flex;align-items:center">นำเข้าข้อมูลสำรอง (แทนที่ของเดิมทั้งหมด)</label>
-      <input type="file" id="importFile" accept="application/json,.json" hidden>
-    </div>
-    <p class="who" style="margin:8px 0 0">ข้อมูลเก็บไว้ในไอแพดเครื่องนี้เท่านั้น ควรกดสำรองข้อมูลเก็บไว้เป็นครั้งคราว ลบนักเรียนได้ที่แผงของแต่ละคน หลังแตะชื่อ</p>
-  </div>
-
-  <div class="layout">
-    <section class="panel">
-      <div class="grid" id="grid"></div>
-    </section>
-    <aside class="panel side">
-      <div id="detail" class="panel"></div>
-      <div class="card"><h2>เกิดอะไรขึ้นบ้าง</h2><ul class="feed" id="feed" style="margin-top:10px"></ul></div>
-    </aside>
-  </div>
-</div>
-<div id="toast" hidden></div>
-
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="สนามคะแนน">
+<meta name="theme-color" content="#12294d">
+<meta name="description" content="กระดานคะแนนห้องเรียน ครูให้คะแนน นักเรียนเข้าดูคะแนนของตัวเองได้">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>สนามคะแนน · กระดานคะแนนห้องเรียน</title>
 <script>
-const AWARDS=[{k:'correct',label:'ตอบถูก',pts:5},{k:'help',label:'ช่วยงาน',pts:3},{k:'checkin',label:'เช็กชื่อ',pts:3}];
-const PRICES={box:10,shield:12,gift:5};
-const GIFT_CAP=10;
-const RAR={common:{name:'ทั่วไป',w:50},rare:{name:'หายาก',w:30},epic:{name:'สุดยอด',w:15},legend:{name:'ตำนาน',w:5}};
-const ANIMALS={
-  rabbit:{r:'common',name:'กระต่ายนักวิ่ง',desc:'ได้ +10 คะแนนทันที'},
-  turtle:{r:'common',name:'เต่าใจเย็น',desc:'ได้ +5 คะแนน และโล่กันการขโมย 1 ครั้ง'},
-  pigeon:{r:'common',name:'นกพิราบสื่อสาร',desc:'สลับคะแนนของตัวเองกับเพื่อน 1 คน (สุ่มให้)'},
-  raccoon:{r:'rare',name:'แรคคูนจอมโจร',desc:'ขโมยคะแนนจากเพื่อนที่เลือก 1 คน จำนวน 15 คะแนน',t:1},
-  monkey:{r:'rare',name:'ลิงจอมซน',desc:'แกล้งเพื่อน 1 คน ให้อดกล่องสุ่มครั้งถัดไป',t:1},
-  fox:{r:'rare',name:'สุนัขจิ้งจอกเจ้าเล่ห์',desc:'ขโมยโล่ของเพื่อนที่เลือกมาเป็นของตัวเอง',t:1},
-  wolf:{r:'epic',name:'หมาป่าจ่าฝูง',desc:'ขโมยคะแนนจากเพื่อนทุกคน คนละ 5 คะแนน (คนมีโล่ใช้โล่กัน)'},
-  chameleon:{r:'epic',name:'กิ้งก่าเปลี่ยนสี',desc:'คัดลอกสกิลของสัตว์ตัวล่าสุดที่เพื่อนในห้องเพิ่งสุ่มได้'},
-  dragon:{r:'legend',name:'มังกรทองคำ',desc:'รับ +50 คะแนนทันที'},
-  phoenix:{r:'legend',name:'นกฟีนิกซ์',desc:'ล้างสถานะโดนแกล้งของตัวเอง และแจก +10 คะแนนให้เพื่อนทั้งห้อง'}
-};
-const byRar=r=>Object.keys(ANIMALS).filter(k=>ANIMALS[k].r===r);
-const SHOP={
-  box:{name:'กล่องสุ่มสัตว์',desc:'เพิ่มกล่องสุ่ม 1 กล่อง'},
-  shield:{name:'โล่',desc:'กันการขโมยได้ 1 ครั้ง ใช้เองอัตโนมัติ'},
-  gift:{name:'บัตรมอบคะแนน',desc:'มอบคะแนนของตัวเองให้เพื่อน สูงสุด '+GIFT_CAP}
-};
+(function(){try{var t=localStorage.getItem('sb.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#view">ข้ามไปเนื้อหา</a>
 
-const $=id=>document.getElementById(id);
-function h(tag,attrs,...kids){const e=document.createElement(tag);
-  for(const [k,v] of Object.entries(attrs||{})){
-    if(k==='class')e.className=v; else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);
-    else if(v===true)e.setAttribute(k,''); else if(v!==false&&v!=null)e.setAttribute(k,v);}
-  for(const c of kids.flat())if(c!=null&&c!==false)e.append(c.nodeType?c:document.createTextNode(String(c)));
-  return e}
-function toast(t){const el=$('toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,3000)}
-const today=()=>new Date().toLocaleDateString('sv-SE');
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M4 8h10"/><path d="M18 8h10"/>
+        <path d="M4 16h18"/><path d="M26 16h2"/>
+        <path d="M4 24h13"/><path d="M21 24h7"/>
+      </svg>
+    </span>
+    <span class="brand-text">
+      <span class="brand-name">สนามคะแนน</span>
+      <span class="brand-sub" id="classLabel">กระดานคะแนนห้องเรียน</span>
+    </span>
+  </div>
+  <div class="topbar-actions">
+    <span class="sync" id="syncChip" hidden><i aria-hidden="true"></i><span id="syncText"></span></span>
+    <button type="button" class="icon-btn" id="themeBtn" aria-label="สลับโหมดสว่างและมืด" title="สลับโหมดสว่างและมืด"></button>
+    <button type="button" class="btn on-board sm" id="roleBtn">สลับโหมด</button>
+  </div>
+</header>
 
-let db=null,S={},META={},LOG=[],sel='',isTeacher=false,canWrite=null,loaded=false,pending=null,confirmDel='',sortMode='name';
-let chain=Promise.resolve();
-function run(fn){const p=chain.then(fn);chain=p.catch(()=>{});return p}
-const stu=id=>S[id];
-const byName=(a,b)=>String(S[a].name).localeCompare(String(S[b].name),'th',{numeric:true});
-const byPts=(a,b)=>(S[b].points||0)-(S[a].points||0)||byName(a,b);
-const sorted=m=>Object.keys(S).sort(m==='pts'?byPts:byName);
-function note(text){return db.collection('log').add({ts:Date.now(),text})}
-function fail(e){toast('บันทึกไม่สำเร็จ ลองอีกครั้ง'); console.warn(e)}
-const upd=(id,data)=>db.doc('students/'+id).update(data);
+<nav class="tabs" id="tabs" aria-label="เมนู" hidden></nav>
 
-/* ---------- actions (all done by the teacher on behalf of a student) ---------- */
-function addStudent(name){return run(async()=>{
-  const r=await db.collection('students').add({name,points:0,boxes:0,shield:0,prank:0,animal:'',items:{gift:0},lastCheckin:''});
-  sel=r.id;pending=null;render();
-}).catch(fail)}
+<main id="view" tabindex="-1"></main>
 
-function award(id,a){return run(async()=>{
-  const s=stu(id);if(!s)return;
-  if(a.k==='checkin'&&s.lastCheckin===today()){toast(s.name+' เช็กชื่อวันนี้แล้ว');return}
-  const blocked=(s.prank||0)>0;
-  const u={points:(s.points||0)+a.pts};
-  if(blocked)u.prank=s.prank-1; else u.boxes=(s.boxes||0)+1;
-  if(a.k==='checkin')u.lastCheckin=today();
-  await upd(id,u);
-  await note(s.name+' ได้ +'+a.pts+' คะแนน ('+a.label+')'+(blocked?' แต่โดนลิงแกล้ง จึงอดกล่องสุ่มครั้งนี้':''));
-  toast('ให้ '+s.name+' +'+a.pts+' แล้ว'+(blocked?' (โดนแกล้ง อดกล่อง)':''));
-}).catch(fail)}
+<div id="toast" role="status" aria-live="polite" hidden></div>
 
-function adjust(id,delta){return run(async()=>{
-  const s=stu(id);if(!s||!delta)return;
-  const np=Math.max(0,(s.points||0)+delta);
-  await upd(id,{points:np});
-  await note('ครูปรับคะแนน '+s.name+' '+(delta>0?'+':'')+delta+' (เหลือ '+np+')');
-  toast('ปรับคะแนนแล้ว');
-}).catch(fail)}
+<dialog id="dlg" class="dlg"></dialog>
 
-function openBox(id){return run(async()=>{
-  const s=stu(id);if(!s||(s.boxes||0)<1||s.animal)return;
-  let r=Math.random()*100,rar='common';
-  for(const k of Object.keys(RAR)){if(r<RAR[k].w){rar=k;break}r-=RAR[k].w}
-  const pool=byRar(rar),pick=pool[Math.floor(Math.random()*pool.length)];
-  await upd(id,{boxes:s.boxes-1,animal:pick});
-  if(pick!=='chameleon')await db.doc('meta/last').set({animal:pick,by:s.name,ts:Date.now()});
-  await note(s.name+' เปิดกล่องได้ '+ANIMALS[pick].name+' ('+RAR[rar].name+')');
-}).catch(fail)}
-
-function buy(id,k){return run(async()=>{
-  const s=stu(id);if(!s)return;const p=PRICES[k];
-  if((s.points||0)<p){toast('คะแนนไม่พอ');return}
-  const u={points:s.points-p};
-  if(k==='box')u.boxes=(s.boxes||0)+1;
-  else if(k==='shield')u.shield=(s.shield||0)+1;
-  else u.items={gift:((s.items||{}).gift||0)+1};
-  await upd(id,u);
-  await note(s.name+' ซื้อ'+SHOP[k].name+' (-'+p+')');
-  toast('ซื้อแล้ว');
-}).catch(fail)}
-
-function effective(key){
-  if(key!=='chameleon')return key;
-  const l=META.animal;return l&&l!=='chameleon'&&ANIMALS[l]?l:'';
-}
-function needsTarget(key){const e=effective(key);return !!(e&&ANIMALS[e].t)}
-
-function useAnimal(id,tid){return run(async()=>{
-  const s=stu(id);if(!s||!s.animal)return;
-  const key=s.animal,eff=effective(key),A=eff?ANIMALS[eff]:null;
-  const t=tid?stu(tid):null;
-  if(A&&A.t&&(!t||tid===id)){toast('เลือกเพื่อนก่อน');return}
-  pending=null;
-  const who=s.name,pre=key==='chameleon'?'กิ้งก่าเปลี่ยนสีคัดลอก'+(A?A.name:'ไม่ได้')+' ':'';
-  let u={animal:''},msg='';
-  if(!eff){u.points=(s.points||0)+5;msg='ใช้กิ้งก่าเปลี่ยนสีแต่ยังไม่มีสัตว์ให้คัดลอก ได้ +5 คะแนน'}
-  else if(eff==='rabbit'){u.points=(s.points||0)+10;msg=pre+'ใช้กระต่ายนักวิ่ง ได้ +10 คะแนน'}
-  else if(eff==='dragon'){u.points=(s.points||0)+50;msg=pre+'ใช้มังกรทองคำ ได้ +50 คะแนน'}
-  else if(eff==='turtle'){u.points=(s.points||0)+5;u.shield=(s.shield||0)+1;msg=pre+'ใช้เต่าใจเย็น ได้ +5 คะแนนและโล่ 1 อัน'}
-  else if(eff==='pigeon'){
-    const others=Object.keys(S).filter(x=>x!==id);
-    if(!others.length){toast('ยังไม่มีเพื่อนให้สลับ');return}
-    const oid=others[Math.floor(Math.random()*others.length)],o=stu(oid);
-    u.points=o.points||0;
-    await upd(oid,{points:s.points||0});
-    msg=pre+'ใช้นกพิราบ สลับคะแนนกับ '+o.name+' ('+(s.points||0)+' ↔ '+(o.points||0)+')';
-  }
-  else if(eff==='raccoon'){
-    if((t.shield||0)>0){await upd(tid,{shield:t.shield-1});msg=pre+'ใช้แรคคูนขโมยจาก '+t.name+' แต่โล่กันไว้ได้'}
-    else{const amt=Math.min(15,t.points||0);
-      if(amt>0)await upd(tid,{points:t.points-amt});
-      u.points=(s.points||0)+amt;msg=pre+'ใช้แรคคูนขโมย '+amt+' คะแนนจาก '+t.name}
-  }
-  else if(eff==='monkey'){await upd(tid,{prank:1});msg=pre+'ใช้ลิงแกล้ง '+t.name+' ให้อดกล่องสุ่มครั้งถัดไป'}
-  else if(eff==='fox'){
-    if((t.shield||0)>0){await upd(tid,{shield:t.shield-1});u.shield=(s.shield||0)+1;msg=pre+'ใช้สุนัขจิ้งจอกขโมยโล่ของ '+t.name}
-    else msg=pre+'ใช้สุนัขจิ้งจอกกับ '+t.name+' แต่ไม่มีโล่ให้ขโมย'
-  }
-  else if(eff==='wolf'){
-    let total=0,blocked=0;
-    for(const oid of Object.keys(S).filter(x=>x!==id)){const o=stu(oid);
-      if((o.shield||0)>0){await upd(oid,{shield:o.shield-1});blocked++;continue}
-      const amt=Math.min(5,o.points||0);if(amt>0){await upd(oid,{points:o.points-amt});total+=amt}}
-    u.points=(stu(id).points||0)+total;
-    msg=pre+'ใช้หมาป่าจ่าฝูง ขโมยรวม '+total+' คะแนน'+(blocked?' (มี '+blocked+' คนใช้โล่กัน)':'');
-  }
-  else if(eff==='phoenix'){
-    let n=0;
-    for(const oid of Object.keys(S).filter(x=>x!==id)){await upd(oid,{points:(stu(oid).points||0)+10});n++}
-    u.prank=0;msg=pre+'ใช้นกฟีนิกซ์ ล้างสถานะโดนแกล้ง และแจก +10 ให้เพื่อน '+n+' คน';
-  }
-  await upd(id,u);
-  await note(who+' '+msg);
-  toast(who+' '+msg);
-}).catch(fail)}
-
-function doGift(id,tid,amt){return run(async()=>{
-  const s=stu(id),t=stu(tid);if(!s||!t||id===tid||((s.items||{}).gift||0)<1)return;
-  amt=Math.max(1,Math.min(GIFT_CAP,Math.floor(amt)||0,s.points||0));
-  if(!((s.points||0)>=1)){toast('คะแนนไม่พอ');return}
-  pending=null;
-  await upd(id,{points:s.points-amt,items:{gift:s.items.gift-1}});
-  await upd(tid,{points:(t.points||0)+amt});
-  await note(s.name+' มอบ '+amt+' คะแนนให้ '+t.name);
-  toast('มอบแล้ว');
-}).catch(fail)}
-function removeStudent(id){return run(async()=>{confirmDel='';sel='';await db.doc('students/'+id).delete()}).catch(fail)}
-
-/* ---------- views ---------- */
-function renderGrid(){
-  const g=$('grid');g.replaceChildren();
-  const ids=sorted(sortMode);
-  if(!ids.length){g.append(h('div',{class:'empty card',style:'grid-column:1/-1'},loaded?(isTeacher?'ยังไม่มีนักเรียน กด "จัดการรายชื่อ" เพื่อเพิ่มชื่อ':'ยังไม่มีนักเรียนในห้อง'):'กำลังโหลดรายชื่อ…'));return}
-  const rank={};sorted('pts').forEach((id,i)=>rank[id]=i+1);
-  ids.forEach(id=>{const s=S[id];
-    g.append(h('button',{class:'tile',type:'button','aria-pressed':String(id===sel),disabled:!isTeacher,onclick:()=>{sel=id;pending=null;confirmDel='';render()}},
-      h('span',{class:'rk'},'อันดับ '+rank[id]),
-      h('span',{class:'nm'},s.name),
-      h('span',{class:'pt'},s.points||0),
-      h('span',{class:'tags'},
-        (s.shield>0?h('span',{class:'tag'},'โล่ ×'+s.shield):null),
-        ((s.boxes||0)>0?h('span',{class:'tag'},'กล่อง ×'+s.boxes):null),
-        (s.animal?h('span',{class:'tag'},'ถือสัตว์'):null),
-        ((s.prank||0)>0?h('span',{class:'tag'},'โดนแกล้ง'):null))));
-  });
-}
-function renderFeed(){
-  const f=$('feed');f.replaceChildren();
-  if(!LOG.length)f.append(h('li',{},'ยังไม่มีความเคลื่อนไหว'));
-  LOG.forEach(t=>f.append(h('li',{},t)));
-}
-function animalCard(s,ro){
-  const key=s.animal,A=ANIMALS[key];if(!A)return null;
-  const eff=effective(key);
-  const extra=key==='chameleon'?(eff?'ตอนนี้จะคัดลอก: '+ANIMALS[eff].name+' ('+ANIMALS[eff].desc+')':'ตอนนี้ยังไม่มีสัตว์ให้คัดลอก จะได้ +5 คะแนนแทน'):null;
-  return h('div',{class:'animal pop'},
-    h('div',{class:'row',style:'justify-content:space-between'},h('span',{class:'who'},'สัตว์ที่ได้'),h('span',{class:'rar '+A.r},RAR[A.r].name)),
-    h('div',{class:'an'},A.name),h('div',{},A.desc),extra?h('div',{class:'who'},extra):null,
-    h('button',{class:'btn primary',disabled:ro,onclick:()=>{if(needsTarget(key)){pending={type:'animal'};render()}else useAnimal(sel)}},needsTarget(key)?'ใช้สกิล แล้วเลือกเพื่อน':'ใช้สกิลเลย'));
-}
-function targetPicker(){
-  const others=sorted('name').filter(id=>id!==sel);
-  const isGift=pending.type==='gift';
-  const amt=h('input',{type:'number',min:'1',max:String(GIFT_CAP),value:String(pending.amt||5),id:'giftAmt','aria-label':'จำนวนคะแนนที่มอบ',inputmode:'numeric'});
-  amt.addEventListener('input',()=>{pending.amt=Number(amt.value)});
-  return h('div',{class:'card panel pop'},
-    h('h2',{},isGift?'มอบคะแนนให้ใคร':'ใช้สกิลกับใคร'),
-    isGift?h('div',{class:'row'},h('label',{for:'giftAmt'},'จำนวน (1–'+GIFT_CAP+')'),h('div',{style:'width:100px'},amt)):null,
-    others.length?h('div',{class:'row'},...others.map(id=>h('button',{class:'btn',onclick:()=>isGift?doGift(sel,id,Number(document.getElementById('giftAmt').value)):useAnimal(sel,id)},S[id].name))):h('div',{class:'who'},'ยังไม่มีเพื่อนคนอื่นในห้อง'),
-    h('button',{class:'btn',onclick:()=>{pending=null;render()}},'ยกเลิก'));
-}
-function renderDetail(){
-  const d=$('detail');d.replaceChildren();
-  if(!isTeacher){return}
-  const s=sel&&stu(sel);
-  if(!s){d.append(h('div',{class:'card empty'},'แตะชื่อนักเรียนทางซ้ายเพื่อให้คะแนนและจัดการ'));return}
-  const ro=canWrite===false;
-  const gifts=(s.items||{}).gift||0;
-  const adj=h('input',{type:'number',min:'1',value:'1',id:'adjAmt','aria-label':'จำนวนคะแนนที่ปรับ',inputmode:'numeric'});
-  const amtVal=()=>Math.max(1,Math.floor(Number(adj.value))||1);
-  d.append(
-    h('div',{class:'card'},h('div',{class:'row',style:'justify-content:space-between;align-items:flex-start'},
-      h('div',{},h('h2',{},s.name),h('div',{class:'big'},s.points||0),h('div',{class:'who'},'คะแนน · โล่ ×'+(s.shield||0)+' · กล่อง ×'+(s.boxes||0))),
-      h('button',{class:'btn sm',onclick:()=>{sel='';pending=null;render()}},'ปิด'))),
-    ro?h('div',{class:'banner warn'},'บัญชีนี้ไม่มีสิทธิ์เขียนข้อมูล จึงกดไม่ได้'):null,
-    (s.prank||0)>0?h('div',{class:'banner warn'},s.name+' โดนลิงแกล้ง จะอดกล่องสุ่มในครั้งถัดไปที่ได้คะแนน'):null,
-    h('div',{class:'card panel'},h('h2',{},'ให้คะแนน'),
-      h('div',{class:'row'},...AWARDS.map(a=>h('button',{class:a.k==='correct'?'btn primary':'btn',disabled:ro||(a.k==='checkin'&&s.lastCheckin===today()),onclick:()=>award(sel,a)},a.label+' +'+a.pts+(a.k==='checkin'&&s.lastCheckin===today()?' (เช็กแล้ว)':'')))),
-      h('div',{class:'row'},h('label',{for:'adjAmt',class:'who'},'ปรับเอง'),h('div',{style:'width:90px'},adj),
-        h('button',{class:'btn',disabled:ro,onclick:()=>adjust(sel,amtVal())},'เพิ่ม'),
-        h('button',{class:'btn',disabled:ro,onclick:()=>adjust(sel,-amtVal())},'ลด'))),
-    h('div',{class:'card panel'},h('h2',{},'กล่องสุ่มสัตว์'),
-      h('button',{class:'btn primary',disabled:ro||(s.boxes||0)<1||!!s.animal,onclick:()=>openBox(sel)},s.animal?'ใช้สัตว์ที่ได้ก่อน':'เปิดกล่องสุ่ม ('+(s.boxes||0)+')')),
-    animalCard(s,ro),
-    pending?targetPicker():null,
-    h('div',{class:'card panel'},h('h2',{},'ร้านค้า (หักคะแนนของนักเรียน)'),
-      h('div',{class:'inv'},...['box','shield','gift'].map(k=>h('div',{class:'item'},
-        h('b',{},SHOP[k].name),h('small',{},SHOP[k].desc),
-        h('button',{class:'btn',disabled:ro||(s.points||0)<PRICES[k],onclick:()=>buy(sel,k)},'ซื้อ '+PRICES[k]+' คะแนน')))),
-      h('div',{class:'item'},h('b',{},'บัตรมอบคะแนน ×'+gifts),h('small',{},'ใช้มอบคะแนนให้เพื่อน'),
-        h('button',{class:'btn',disabled:ro||gifts<1,onclick:()=>{pending={type:'gift',amt:5};render()}},'เลือกเพื่อนที่จะมอบ')),
-      h('div',{class:'who'},'โอกาสสุ่มสัตว์: '+Object.keys(RAR).map(k=>RAR[k].name+' '+RAR[k].w+'%').join(' · '))),
-    h('div',{class:'row'},confirmDel===sel
-      ?[h('button',{class:'btn danger',onclick:()=>removeStudent(sel)},'ยืนยันลบ '+s.name),h('button',{class:'btn',onclick:()=>{confirmDel='';render()}},'ยกเลิก')]
-      :h('button',{class:'btn danger sm',disabled:ro,onclick:()=>{confirmDel=sel;render()}},'ลบนักเรียนคนนี้'))
-  );
-}
-function render(){
-  if(sel&&!S[sel])sel='';
-  renderGrid();renderDetail();renderFeed();
-  $('who').textContent=isTeacher?'โหมดครู · แตะชื่อนักเรียนเพื่อจัดการ':'ดูกระดานคะแนน';
-  $('s-name').setAttribute('aria-pressed',String(sortMode==='name'));
-  $('s-pts').setAttribute('aria-pressed',String(sortMode==='pts'));
-}
-function softRender(){const a=document.activeElement;if(a&&a.tagName==='INPUT'&&a.closest('#detail'))return;render()}
-$('s-name').addEventListener('click',()=>{sortMode='name';render()});
-$('s-pts').addEventListener('click',()=>{sortMode='pts';render()});
-$('manageBtn').addEventListener('click',()=>{const m=$('manage');m.hidden=!m.hidden;$('manageBtn').setAttribute('aria-expanded',String(!m.hidden));if(!m.hidden)$('newName').focus()});
-$('addForm').addEventListener('submit',e=>{e.preventDefault();const v=$('newName').value.trim();if(!v)return;$('newName').value='';addStudent(v)});
-
-/* ---------- local storage (replaces the shared database) ---------- */
-const KEY='classgame-v1';
-function loadAll(){try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&typeof j==='object')return Object.assign({students:{},log:{},meta:{}},j)}catch(e){}return {students:{},log:{},meta:{}}}
-let DATA=loadAll();
-const subs=[];
-function persist(){
-  const ids=Object.keys(DATA.log).sort((a,b)=>(DATA.log[b].ts||0)-(DATA.log[a].ts||0));
-  ids.slice(300).forEach(id=>delete DATA.log[id]);
-  try{localStorage.setItem(KEY,JSON.stringify(DATA))}catch(e){toast('เก็บข้อมูลลงเครื่องไม่ได้ ลองสำรองข้อมูลแล้วเปิดใหม่')}
-  subs.slice().forEach(f=>f());
-}
-function mergeInto(t,p){for(const k of Object.keys(p)){const v=p[k];if(v&&typeof v==='object'&&!Array.isArray(v)){if(!t[k]||typeof t[k]!=='object')t[k]={};mergeInto(t[k],v)}else t[k]=v}}
-const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const clone=v=>JSON.parse(JSON.stringify(v));
-function snapDoc(col,id){const d=DATA[col][id];return{id,exists:!!d,data:()=>d?clone(d):undefined,metadata:{fromCache:false,hasPendingWrites:false}}}
-function makeQuery(col,o){return{
-  orderBy(f,dir){return makeQuery(col,Object.assign({},o,{order:f,dir}))},
-  limit(n){return makeQuery(col,Object.assign({},o,{limit:n}))},
-  onSnapshot(next){const fire=()=>{let ids=Object.keys(DATA[col]);
-      if(o.order)ids.sort((a,b)=>{const x=DATA[col][a][o.order],y=DATA[col][b][o.order];return (o.dir==='desc'?-1:1)*(x<y?-1:x>y?1:0)});
-      if(o.limit)ids=ids.slice(0,o.limit);
-      const docs=ids.map(id=>snapDoc(col,id));
-      next({docs,size:docs.length,empty:!docs.length,metadata:{fromCache:false,hasPendingWrites:false}})};
-    subs.push(fire);fire();return()=>{const i=subs.indexOf(fire);if(i>=0)subs.splice(i,1)}},
-  async add(data){const id=rid();DATA[col][id]=clone(data);persist();return docRef(col,id)}
-}}
-function docRef(col,id){return{id,path:col+'/'+id,
-  async get(){return snapDoc(col,id)},
-  async set(data){DATA[col][id]=clone(data);persist()},
-  async update(data){if(!DATA[col][id])throw new Error('missing');mergeInto(DATA[col][id],clone(data));persist()},
-  async delete(){delete DATA[col][id];persist()},
-  onSnapshot(next){const fire=()=>next(snapDoc(col,id));subs.push(fire);fire();return()=>{const i=subs.indexOf(fire);if(i>=0)subs.splice(i,1)}}}}
-const localDb={collection:c=>makeQuery(c,{}),doc:p=>{const [c,i]=p.split('/');return docRef(c,i)}};
-
-$('exportBtn').addEventListener('click',()=>{
-  const blob=new Blob([JSON.stringify(DATA)],{type:'application/json'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='classgame-backup-'+today()+'.json';
-  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
-});
-$('importFile').addEventListener('change',e=>{
-  const f=e.target.files[0];if(!f)return;
-  const r=new FileReader();
-  r.onload=()=>{try{const j=JSON.parse(r.result);if(!j||typeof j!=='object'||typeof j.students!=='object')throw new Error('bad');
-      DATA=Object.assign({students:{},log:{},meta:{}},j);sel='';pending=null;persist();toast('นำเข้าข้อมูลแล้ว')}catch(x){toast('ไฟล์สำรองไม่ถูกต้อง')}};
-  r.readAsText(f);e.target.value='';
-});
-
-/* ---------- boot ---------- */
-db=localDb;isTeacher=true;canWrite=true;loaded=true;
-$('manageBtn').hidden=false;
-db.collection('students').onSnapshot(snap=>{
-  const m={};snap.docs.forEach(d=>{if(d.exists)m[d.id]=d.data()});S=m;softRender();
-});
-db.doc('meta/last').onSnapshot(snap=>{META=snap.exists?(snap.data()||{}):{};softRender()});
-db.collection('log').orderBy('ts','desc').limit(15).onSnapshot(snap=>{
-  LOG=snap.docs.map(d=>String(d.data().text||''));renderFeed()});
-render();
-if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){navigator.serviceWorker.register('sw.js').catch(()=>{})}
-</script></body></html>
+<script src="app.js" defer></script>
+</body>
+</html>
