@@ -3,54 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>สนามสะสมคะแนน</title>
+<meta name="theme-color" content="#ff7a1a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="สนามคะแนน">
-<meta name="theme-color" content="#12294d">
-<meta name="description" content="กระดานคะแนนห้องเรียน ครูให้คะแนน นักเรียนเข้าดูคะแนนของตัวเองได้">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>สนามคะแนน · กระดานคะแนนห้องเรียน</title>
-<script>
-(function(){try{var t=localStorage.getItem('sb.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}})();
-</script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;700&family=Prompt:wght@600;700&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<a class="skip" href="#view">ข้ามไปเนื้อหา</a>
-
-<header class="topbar">
-  <div class="brand">
-    <span class="brand-mark" aria-hidden="true">
-      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-        <path d="M4 8h10"/><path d="M18 8h10"/>
-        <path d="M4 16h18"/><path d="M26 16h2"/>
-        <path d="M4 24h13"/><path d="M21 24h7"/>
-      </svg>
-    </span>
-    <span class="brand-text">
-      <span class="brand-name">สนามคะแนน</span>
-      <span class="brand-sub" id="classLabel">กระดานคะแนนห้องเรียน</span>
-    </span>
-  </div>
-  <div class="topbar-actions">
-    <span class="sync" id="syncChip" hidden><i aria-hidden="true"></i><span id="syncText"></span></span>
-    <button type="button" class="icon-btn" id="themeBtn" aria-label="สลับโหมดสว่างและมืด" title="สลับโหมดสว่างและมืด"></button>
-    <button type="button" class="btn on-board sm" id="roleBtn">สลับโหมด</button>
-  </div>
-</header>
-
-<nav class="tabs" id="tabs" aria-label="เมนู" hidden></nav>
-
-<main id="view" tabindex="-1"></main>
-
-<div id="toast" role="status" aria-live="polite" hidden></div>
-
-<dialog id="dlg" class="dlg"></dialog>
-
-<script src="app.js" defer></script>
+<div id="app"><p class="empty">กำลังโหลด…</p></div>
+<div id="toast" hidden role="status" aria-live="polite"></div>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
