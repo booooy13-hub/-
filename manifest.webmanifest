@@ -1,13 +1,12 @@
 {
-  "name": "สนามคะแนน — กระดานคะแนนห้องเรียน",
-  "short_name": "สนามคะแนน",
-  "description": "กระดานคะแนนห้องเรียน ครูให้คะแนน นักเรียนเข้าดูคะแนนของตัวเองได้",
+  "name": "สนามสะสมคะแนน",
+  "short_name": "คะแนนห้องเรา",
   "lang": "th",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#12294d",
-  "theme_color": "#12294d",
+  "background_color": "#f5f6fb",
+  "theme_color": "#ff7a1a",
   "icons": [
     {
       "src": "icon-192.png",
