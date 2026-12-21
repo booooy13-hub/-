@@ -349,6 +349,7 @@
   /* ---------- วาดหน้า ---------- */
   function render() {
     const app = $('app'); app.replaceChildren();
+    app.classList.toggle('busy', S.busy);
     let body;
     if (!configured) body = setupView();
     else if (!S.me) body = authView();

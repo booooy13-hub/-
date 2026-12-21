@@ -144,13 +144,13 @@ insert into public.game_weapons(key,name,descr,price,need) values
   ('hook','🪝 ตะขอเกี่ยว','ขโมยโล่ 1 อันของเพื่อน 1 คนมาเป็นของตัวเอง',5,1),
   ('sling','🎯 หนังสติ๊ก','แกล้งเพื่อน 1 คนให้อดกล่องสุ่มครั้งถัดไป',5,1),
   ('glitter','💣 ระเบิดกลิตเตอร์','ขโมย 1 คะแนนจากเพื่อนที่สุ่มได้ 4 คน (โล่กันได้)',8,0),
-  ('mirror','🪞 กระจกเงา','ตั้งป้องกันไว้ ถ้าโดนขโมยคะแนนครั้งถัดไป จะสะท้อนกลับ ให้คนขโมยเสียคะแนนให้เรา',7,0)
+  ('mirror','🪞 กระจกเงา','ตั้งป้องกันไว้ ถ้าโดนขโมยคะแนนครั้งถัดไป จะสะท้อนกลับ ให้คนขโมยเสียคะแนนให้เรา',6,0)
 on conflict (key) do update set name=excluded.name, descr=excluded.descr, price=excluded.price, need=excluded.need;
 
 insert into public.shop_items(key,name,descr,price) values
   ('box','กล่องสุ่มสัตว์','เพิ่มกล่องสุ่ม 1 กล่อง',5),
-  ('shield','โล่','กันการขโมยได้ 1 ครั้ง ใช้เองอัตโนมัติ',12),
-  ('gift','บัตรมอบคะแนน','มอบคะแนนของตัวเองให้เพื่อน สูงสุด 10',5)
+  ('shield','โล่','กันการขโมยได้ 1 ครั้ง ใช้เองอัตโนมัติ',5),
+  ('gift','บัตรมอบคะแนน','มอบคะแนนของตัวเองให้เพื่อน สูงสุด 10',4)
 on conflict (key) do update set name=excluded.name, descr=excluded.descr, price=excluded.price;
 
 
