@@ -685,6 +685,11 @@ async function studentDo(fn) {
   fn();
 }
 
+function useSkill(id, tid) {
+  if (A.role === 'student') studentDo(() => useAnimal(id, tid || undefined));
+  else useAnimal(id, tid);
+}
+
 function loginView() {
   const list = Object.keys(students()).sort(byName);
   if (!list.length) {
@@ -819,7 +824,16 @@ function meView() {
       ),
       h('p', { class: 'animal-desc' }, animal.desc),
       me.animal === 'chameleon' ? h('p', { class: 'hint' }, eff ? 'ตอนนี้จะคัดลอกสกิล: ' + ANIMALS[eff].name : 'ตอนนี้ยังไม่มีสัตว์ให้คัดลอก จะได้ +5 คะแนนแทน') : null,
-      h('p', { class: 'hint' }, 'ครูจะเป็นคนกดใช้สกิลให้ตอนเรียน')
+      canStudentWrite()
+        ? (needsTarget(me.animal)
+          ? (A.pending && A.pending.type === 'animal'
+            ? targetPicker(A.me)
+            : h('button', { class: 'btn primary', type: 'button', onclick: () => { A.pending = { type: 'animal' }; render(); } }, 'ใช้สกิล แล้วเลือกเพื่อน'))
+          : h('button', { class: 'btn primary', type: 'button', onclick: () => useSkill(A.me) }, 'ใช้สกิลเลย'))
+        : null,
+      h('p', { class: 'hint' }, canStudentWrite()
+        ? 'กดใช้สกิลเองได้เลย ครูก็กดให้ได้เหมือนกัน'
+        : 'ห้องนี้ครูเป็นคนกดใช้สกิลให้')
     ) : null,
     h('section', { class: 'card stack' },
       h('h2', {}, 'ของฉันล่าสุด'),
@@ -1106,7 +1120,7 @@ function targetPicker(id) {
           if (isGift) {
             const el = $('#giftAmt');
             doGift(id, oid, Number(el && el.value) || 5);
-          } else useAnimal(id, oid);
+          } else useSkill(id, oid);
         }
       }, students()[oid].name)))
       : h('p', { class: 'hint' }, 'ยังไม่มีเพื่อนคนอื่นในห้อง'),
