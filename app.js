@@ -330,11 +330,11 @@ function fullLink() {
 function logEvent(text, sid) {
   if (!A.state) return;
   A.state.log.unshift({ ts: Date.now(), text: String(text), sid: String(sid || '') });
-  if (A.state.log.length > 60) A.state.log.length = 60;
+  if (A.state.log.length > 500) A.state.log.length = 500;
 }
 function commit() {
   if (!A.state) return;
-  while (A.state.log.length > 1 && JSON.stringify(A.state).length > 26000) A.state.log.pop();
+  while (A.state.log.length > 1 && JSON.stringify(A.state).length > 60000) A.state.log.pop();
   A.state.rev = Date.now();
   A.state.updatedAt = A.state.rev;
   cacheLocal();
@@ -685,6 +685,49 @@ async function studentDo(fn) {
   fn();
 }
 
+function useSkill(id, tid) {
+  if (A.role === 'student') studentDo(() => useAnimal(id, tid || undefined));
+  else useAnimal(id, tid);
+}
+
+function stamp(ts) {
+  try {
+    const d = new Date(ts);
+    const dd = String(d.getDate()).padStart(2, '0'), mm = String(d.getMonth() + 1).padStart(2, '0');
+    return dd + '/' + mm + ' ' + d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+  } catch (e) { return ''; }
+}
+function openHistory(scope) {
+  const all = (A.state && A.state.log) || [];
+  const rows = scope === 'me' ? all.filter(e => e.sid === A.me) : all;
+  const listEl = h('div', { class: 'log-list' });
+  const countEl = h('span', { class: 'hint' });
+  function fill(q) {
+    const needle = String(q || '').trim().toLowerCase();
+    const shown = needle ? rows.filter(e => e.text.toLowerCase().includes(needle)) : rows;
+    countEl.textContent = shown.length + ' รายการ' + (rows.length !== all.length ? ' จากทั้งหมดของฉัน' : '');
+    listEl.replaceChildren(...(shown.length
+      ? shown.map(e => h('div', { class: 'log-row' }, h('time', { class: 'tnum' }, stamp(e.ts)), h('span', {}, e.text)))
+      : [h('p', { class: 'hint', style: 'padding:12px 0' }, rows.length ? 'ไม่พบรายการที่ค้นหา' : 'ยังไม่มีประวัติ')]));
+  }
+  const search = h('input', { type: 'text', placeholder: 'ค้นหา เช่น ชื่อเพื่อน หรือ “เปิดกล่อง”', 'aria-label': 'ค้นหาประวัติ' });
+  search.addEventListener('input', () => fill(search.value));
+  fill('');
+  const dlg = $('#dlg');
+  dlg.classList.add('wide');
+  dlg.replaceChildren(h('div', { class: 'dlg-body' },
+    h('h2', {}, scope === 'me' ? 'ประวัติของฉันทั้งหมด' : 'ประวัติทั้งหมดของห้อง'),
+    h('label', { class: 'field' }, search),
+    countEl,
+    listEl,
+    h('div', { class: 'dlg-actions' },
+      h('button', { class: 'btn', type: 'button', onclick: () => { dlg.classList.remove('wide'); dlg.close(); } }, 'ปิด')
+    )
+  ));
+  dlg.addEventListener('close', () => dlg.classList.remove('wide'), { once: true });
+  if (!dlg.open) dlg.showModal();
+}
+
 function loginView() {
   const list = Object.keys(students()).sort(byName);
   if (!list.length) {
@@ -749,7 +792,8 @@ function meView() {
 
   const animal = me.animal && ANIMALS[me.animal] ? ANIMALS[me.animal] : null;
   const eff = me.animal ? effective(me.animal) : '';
-  const events = (A.state.log || []).filter(e => e.sid === A.me).slice(0, 8);
+  const myEvents = (A.state.log || []).filter(e => e.sid === A.me);
+  const events = myEvents.slice(0, 8);
 
   const hero = h('section', { class: 'board' },
     h('div', { class: 'hero' },
@@ -819,10 +863,22 @@ function meView() {
       ),
       h('p', { class: 'animal-desc' }, animal.desc),
       me.animal === 'chameleon' ? h('p', { class: 'hint' }, eff ? 'ตอนนี้จะคัดลอกสกิล: ' + ANIMALS[eff].name : 'ตอนนี้ยังไม่มีสัตว์ให้คัดลอก จะได้ +5 คะแนนแทน') : null,
-      h('p', { class: 'hint' }, 'ครูจะเป็นคนกดใช้สกิลให้ตอนเรียน')
+      canStudentWrite()
+        ? (needsTarget(me.animal)
+          ? (A.pending && A.pending.type === 'animal'
+            ? targetPicker(A.me)
+            : h('button', { class: 'btn primary', type: 'button', onclick: () => { A.pending = { type: 'animal' }; render(); } }, 'ใช้สกิล แล้วเลือกเพื่อน'))
+          : h('button', { class: 'btn primary', type: 'button', onclick: () => useSkill(A.me) }, 'ใช้สกิลเลย'))
+        : null,
+      h('p', { class: 'hint' }, canStudentWrite()
+        ? 'กดใช้สกิลเองได้เลย ครูก็กดให้ได้เหมือนกัน'
+        : 'ห้องนี้ครูเป็นคนกดใช้สกิลให้')
     ) : null,
     h('section', { class: 'card stack' },
-      h('h2', {}, 'ของฉันล่าสุด'),
+      h('div', { class: 'spread' },
+        h('h2', {}, 'ของฉันล่าสุด'),
+        h('button', { class: 'btn sm', type: 'button', onclick: () => openHistory('me') }, 'ดูย้อนหลังทั้งหมด (' + myEvents.length + ')')
+      ),
       events.length
         ? h('ul', { class: 'feed' }, ...events.map(e => h('li', {}, h('time', {}, timeShort(e.ts)), h('span', {}, e.text))))
         : h('ul', { class: 'feed' }, h('li', { class: 'empty' }, 'ยังไม่มีความเคลื่อนไหวของฉัน'))
@@ -973,7 +1029,10 @@ function studentsView() {
     h('aside', { class: 'stack side' },
       detailView(),
       h('section', { class: 'card stack' },
-        h('h2', {}, 'ความเคลื่อนไหวล่าสุด'),
+        h('div', { class: 'spread' },
+          h('h2', {}, 'ความเคลื่อนไหวล่าสุด'),
+          h('button', { class: 'btn sm', type: 'button', onclick: () => openHistory('all') }, 'ดูย้อนหลังทั้งหมด (' + (A.state.log || []).length + ')')
+        ),
         feed.length
           ? h('ul', { class: 'feed' }, ...feed.map(e => h('li', {}, h('time', {}, timeShort(e.ts)), h('span', {}, e.text))))
           : h('ul', { class: 'feed' }, h('li', { class: 'empty' }, 'ยังไม่มีความเคลื่อนไหว'))
@@ -1106,7 +1165,7 @@ function targetPicker(id) {
           if (isGift) {
             const el = $('#giftAmt');
             doGift(id, oid, Number(el && el.value) || 5);
-          } else useAnimal(id, oid);
+          } else useSkill(id, oid);
         }
       }, students()[oid].name)))
       : h('p', { class: 'hint' }, 'ยังไม่มีเพื่อนคนอื่นในห้อง'),
